@@ -76,8 +76,22 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const notes = settings.notes;
   const noteOf = (id: number) => notes.find((note) => note.id === id);
   const saveNote = (note: Note) => patchSettings("notes", notes.some(({ id }) => id === note.id) ? notes.map((current) => current.id === note.id ? note : current) : [...notes, note]);
-  /** Whether an empty note is open at the top of the list. It's saved once it has text. */
+  /** Whether an empty note is open under the pinned entries. It's saved once it has text. */
   const [drafting, setDrafting] = useState(false);
+  /** A note that was just added. The list scrolls to it when the sort order puts it out of view. */
+  const addedNote = useRef<number>(undefined);
+  useEffect(() => {
+    if (addedNote.current === undefined) return;
+    document.querySelector(`[data-account-id="${addedNote.current}"]`)?.scrollIntoView({ block: "nearest" });
+    addedNote.current = undefined;
+  }, [notes]);
+  const addNote = (text: string) => {
+    setDrafting(false);
+    if (!text) return text;
+    addedNote.current = -Date.now();
+    void saveNote({ id: addedNote.current, game, text, pinned: false, tagIds: [], addedAt: Math.floor(Date.now() / 1000) });
+    return text;
+  };
   const tagsOf = (account: Account) => tags.filter((tag) => isNote(account) ? noteOf(account.id)?.tagIds.includes(tag.id) : tagMembers(tag, game).includes(account.id));
   const setTag = (account: Account, tag: AccountTag, on: boolean) => {
     if (!isNote(account)) { void saveTag(setTagMember(tag, account.id, on, game)); return; }
@@ -177,6 +191,10 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     <Star className={cn(account.pinned && "fill-current")} />
   </IconButton>;
 
+  const firstUnpinned = visible.findIndex(({ pinned }) => !pinned);
+  const draft = drafting && <NoteCard text="" autoFocus cancel={() => setDrafting(false)} save={addNote} showMark={settings.showAvatars}
+    markClassName={settings.compactMode ? "size-8" : "size-10"} className={cn("scroll-my-32", settings.compactMode && "py-2")} />;
+
   return <Screen title="Accounts" tools={<><IconButton label="New group" className="text-muted-foreground" onClick={() => newGroup([])}><FolderPlus /></IconButton><IconButton label={selecting ? "Stop selecting" : "Select accounts"} className="text-muted-foreground" aria-pressed={selecting}
     onClick={() => { if (selecting) stopSelecting(); else setSelectMode(true); }}><ListChecks /></IconButton></>} toolbar={<>
     <WidgetSlot name="accounts.toolbar" props={{}} />
@@ -220,13 +238,12 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     {!sorted.length && !drafting ? <EmptyState icon={<Users />} title="No accounts" action={<Button onClick={() => void addAccount()} disabled={adding}><Plus />Add account</Button>} />
       : visible.length + shownGroups.length === 0 && !drafting ? <EmptyState icon={<Search />} title="No results" />
         : <div className="grid content-start gap-list @5xl:grid-cols-2 @[96rem]:grid-cols-3">
-          {drafting && <div className="col-span-full"><NoteCard text="" autoFocus cancel={() => setDrafting(false)} showMark={settings.showAvatars} markClassName={settings.compactMode ? "size-8" : "size-10"} className={cn(settings.compactMode && "py-2")}
-            save={(text) => { setDrafting(false); if (text) void saveNote({ id: -Date.now(), game, text, pinned: false, tagIds: [], addedAt: Math.floor(Date.now() / 1000) }); return text; }} /></div>}
           {pinnedGroups.length > 0 && <>{grouped && <h2 className="col-span-full text-xs font-medium text-muted-foreground">Pinned</h2>}{pinnedGroups.map(groupCard)}</>}
           {visible.map((account, index) => <Fragment key={account.id}>
-          {grouped && !(account.pinned && pinnedGroups.length > 0) && (index === 0 || visible[index - 1].pinned !== account.pinned) && <h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (index > 0 || pinnedGroups.length > 0) && "mt-2")}>{account.pinned ? "Pinned" : visibleAccounts.length < visible.length ? "Accounts and notes" : "Other accounts"}</h2>}
+          {grouped && !(account.pinned && pinnedGroups.length > 0) && (index === 0 || index === firstUnpinned) && <h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (index > 0 || pinnedGroups.length > 0) && "mt-2")}>{account.pinned ? "Pinned" : visibleAccounts.length < visible.length ? "Accounts and notes" : "Other accounts"}</h2>}
+          {index === firstUnpinned && draft}
           {isNote(account) ? <NoteCard data-account-id={account.id} text={account.notes} showMark={settings.showAvatars} markClassName={settings.compactMode ? "size-8" : "size-10"}
-            className={cn("group transition-opacity", settings.compactMode && "py-2", dragged === account.id && "opacity-50", over === account.id && dragged !== account.id && "ring-2 ring-ring")}
+            className={cn("group scroll-my-32 transition-opacity", settings.compactMode && "py-2", dragged === account.id && "opacity-50", over === account.id && dragged !== account.id && "ring-2 ring-ring")}
             leading={dragHandle(account.id)}
             save={(text) => { const note = noteOf(account.id); if (note && text && text !== note.text) void saveNote({ ...note, text }); return text || account.notes; }}
             inline={tagsOf(account).length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">{tagLine(account)}</div>}
@@ -298,6 +315,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
             className={cn("block max-h-16 min-w-0 max-w-full resize-none rounded-lg bg-transparent px-1 text-xs text-muted-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", tagsOf(account).length ? "flex-none" : "flex-1")}
             onBlur={(event) => { if (event.target.value !== noteFor(account, game)) void bridge.updateAccountNotes(account.id, event.target.value, game).then(refresh).catch((error) => notify(failure(`The note wasn't saved. Does retrying help?`, error))); }} />{tagLine(account)}</div>}
         </AccountCard>}</Fragment>)}
+          {firstUnpinned < 0 && draft}
           {otherGroups.length > 0 && <><h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (visible.length > 0 || pinnedGroups.length > 0) && "mt-2")}>Groups</h2>{otherGroups.map(groupCard)}</>}
         </div>}
     <span className="sr-only" aria-live="polite">{adding ? "Roblox sign-in window open." : ""}</span>

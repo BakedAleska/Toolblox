@@ -664,7 +664,7 @@ renders `state.accounts` from `AppState`. It never holds anything secret; every 
 | Default place field | Accepts a place ID or game link, or a game name, which lists matches from `bridge.searchPlaces` to pick from. On blur or Enter: empty clears the default; otherwise `parsePlaceId` runs, `bridge.placeExists` confirms the place (a failed check is treated as existing), and `patchSettings("placeId", ...)` saves it. Text that isn't a valid place stays in the field, marked `aria-invalid`, and the saved default is kept. The known game name shows after the place ID. |
 | Recent places menu | Shown when `recentPlaces` is non-empty. Anchored to the field, it lists names (or "Unknown game") and IDs; choosing one sets the default. |
 | Search | Filters accounts and text notes by name, text, and tags, case-insensitively. |
-| **Add a note** | Opens an empty text note at the top of the list. It's saved on blur when it has text, and Escape discards it. |
+| **Add a note** | Opens an empty text note under the pinned entries. It's saved on blur when it has text, and Escape discards it. |
 | **Add** | Calls `bridge.beginRobloxLogin()`, shows a spinner while the sign-in window is open, then refreshes. |
 
 ### Selection

@@ -75,6 +75,8 @@ export async function activate(toolblox) {
   let stopped = false;
   /** The last message sent, so messages reach the helper in order. */
   let sending = Promise.resolve();
+  /** The settings message that hasn't gone out yet, if any. */
+  let waiting;
   let sentAccounts = "";
 
   const locations = new Map();
@@ -112,11 +114,16 @@ export async function activate(toolblox) {
 
   const send = (message) => sending = sending.then(() => deliver(message));
 
+  /** Sends one message and returns whether the helper got it. A message over the app's request limit is sent again until it gets through. */
   async function deliver(message) {
     try {
       handle((await toolblox.request("process.send", { processId, message })).events);
       return true;
     } catch (error) {
+      if (String(error).includes("too quickly")) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return deliver(message);
+      }
       helper.set({ ...helper.get(), running: false, open: [] });
       void toolblox.log.warn(`The Bootstrapper helper isn't responding: ${error}`);
       return false;
@@ -126,11 +133,17 @@ export async function activate(toolblox) {
   /** The accounts to limit: every saved account that isn't unchecked. */
   const accountList = () => `,${toolblox.getState().accounts.map(({ id }) => String(id)).filter((id) => !config.get().excluded.includes(id)).join(",")},`;
 
-  function apply(current = config.get()) {
+  function settingsMessage() {
+    const current = config.get();
     sentAccounts = accountList();
-    if (!current.on) return send({ type: "clear" });
+    if (!current.on) return { type: "clear" };
     const { priority, eco, cpu, ram, cores, gpu, graphics, volume } = limitsOf(current);
-    return send({ type: "apply", accounts: sentAccounts, fps: String(current.capFps ? current.fps : 0), graphics: String(graphics), volume: String(volume), priority, eco: eco ? "on" : "off", cpu: String(cpu), ram: String(ram), cores: String(cores), gpu });
+    return { type: "apply", accounts: sentAccounts, fps: String(current.capFps ? current.fps : 0), graphics: String(graphics), volume: String(volume), priority, eco: eco ? "on" : "off", cpu: String(cpu), ram: String(ram), cores: String(cores), gpu };
+  }
+
+  /** Sends the settings as they are when the message goes out, so changes made while it waits share one message. Resolves to whether the helper got it. */
+  function apply() {
+    return waiting ??= sending = sending.then(() => { waiting = undefined; return deliver(settingsMessage()); });
   }
 
   /** Limits or frees open clients, and remembers the choice for the account in them. */

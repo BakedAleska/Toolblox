@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, currentGame, failureReport, noteFor, setTagMember, settingsLoaded, settingsSaveEnded, shownSettings, tagMembers, filterLog, opaqueSquare, logWidgets, matchAccount, newestFirst, parseJoinTarget, parsePlaceId, relativeTime, targetUserId, sortAccounts, stepSidebarWidth } from "./logic";
+import { accountsForGame, inGame, isNote, listEntries, SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, currentGame, failureReport, noteFor, setTagMember, settingsLoaded, settingsSaveEnded, shownSettings, tagMembers, filterLog, opaqueSquare, logWidgets, matchAccount, newestFirst, parseJoinTarget, parsePlaceId, relativeTime, targetUserId, sortAccounts, stepSidebarWidth } from "./logic";
 import type { SettingsSync } from "./logic";
 import type { Account, AccountTag, Settings } from "./types";
 
@@ -178,6 +178,28 @@ describe("game notes and tags", () => {
     expect(tagMembers(setTagMember(tag, 2, true, "9"), "9")).toEqual([2]);
     expect(tagMembers(setTagMember(tag, 1, false), "9")).toEqual([2]);
     expect(tagMembers(setTagMember(tag, 1, false))).toEqual([]);
+  });
+});
+
+describe("per-game accounts page", () => {
+  const note = (id: number, text: string, game?: string) => ({ id, text, game, pinned: true, tagIds: [], addedAt: 5 });
+  const settings = (placeId: string) => ({ placeId, accountOrders: { "1": [-1, 2], "": [2, 1] }, notes: [note(-1, "Restock\nBuy potions", "1"), note(-2, "General")] }) as unknown as Settings;
+  const accounts = [{ ...account(1, "a", 0), pinned: true, placeId: "7", pinnedGames: ["2"], gamePlaces: { "1": "8" } }, { ...account(2, "b", 0), pinnedGames: ["1"] }];
+
+  it("uses the current game's pins, destinations, and order", () => {
+    expect(accountsForGame(accounts, settings("1")).map(({ id, pinned, placeId }) => [id, pinned, placeId])).toEqual([[2, true, undefined], [1, false, "8"]]);
+    expect(accountsForGame(accounts, settings("2")).map(({ id, pinned, placeId }) => [id, pinned, placeId])).toEqual([[1, true, undefined], [2, false, undefined]]);
+  });
+  it("uses the general values without a game", () => {
+    for (const placeId of ["", "@156"]) expect(accountsForGame(accounts, settings(placeId)).map(({ id, pinned, placeId }) => [id, pinned, placeId])).toEqual([[2, undefined, undefined], [1, true, "7"]]);
+  });
+  it("lists only the current game's notes, in its order, named by their first line", () => {
+    const entries = listEntries(accountsForGame(accounts, settings("1")), settings("1"));
+    expect(entries.map(({ id }) => id)).toEqual([-1, 2, 1]);
+    expect(entries.filter(isNote)[0]).toMatchObject({ name: "Restock", notes: "Restock\nBuy potions", pinned: true });
+    expect(matchAccount(entries[0], "potions")).toBe("notes");
+    expect(listEntries([], settings("3"))).toEqual([]);
+    expect(inGame(settings("").notes).map(({ id }) => id)).toEqual([-2]);
   });
 });
 

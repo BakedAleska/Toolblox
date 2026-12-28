@@ -62,9 +62,11 @@ OS credential store, keyed by `id`. Field names on disk are snake_case, because 
 | `last_played_at` | `Option<f64>` | `null` | Unix time in seconds of the last manual join. |
 | `play_count` | `u64` | `0` | Number of manual joins. Saturates instead of overflowing. |
 | `widget_data` | `BTreeMap<String, Value>` | `{}` | Per-widget JSON for this account, keyed by widget ID. |
-| `place_id` | `Option<String>` | omitted | Place this account joins instead of the default place. Omitted from the file when unset. |
+| `place_id` | `Option<String>` | omitted | Place this account joins while no game is the default destination. Omitted from the file when unset. |
+| `game_places` | `BTreeMap<String, String>` | `{}` | Place this account joins instead of the default one, by the default game's place ID. |
 | `last_place_id` | `Option<String>` | omitted | Place of the last manual join. Omitted from the file when unset. |
-| `pinned` | `bool` | `false` | Shows the account on the dashboard. Omitted from the file when `false`. |
+| `pinned` | `bool` | `false` | Shows the account on the dashboard while no game is the default destination. Omitted from the file when `false`. |
+| `pinned_games` | `BTreeSet<String>` | `[]` | Place IDs of the games the account is pinned in. |
 | `extra` | flattened map | `{}` | Unknown fields, preserved on save. |
 
 `StoredAccount::validate` runs on every load and every save. It rejects:
@@ -106,7 +108,10 @@ file has camelCase keys. See
 | `reduceToasts` | `bool` | `false` | Hide messages that confirm a finished action. |
 | `friendsSource` | `"all"` \| `"pinned"` \| `"last_played"` | `"pinned"` | Accounts whose online friends the dashboard lists. |
 | `widgetsOpenInstalled` | `bool` | `false` | Open the Widgets screen at installed widgets. |
-| `groups` | `Vec<AccountGroup>` | `[]` | Account groups. |
+| `groups` | `Vec<AccountGroup>` | `[]` | Account groups. `game` is the place ID of the game a group belongs to. |
+| `notes` | `Vec<Note>` | `[]` | Text notes listed with the accounts, at most `MAX_NOTES` (500). Each has a negative `id`, an optional `game`, `text` of 1 to 10,000 characters, `pinned`, `tagIds`, and `addedAt`. |
+| `accountOrders` | `BTreeMap<String, Vec<i64>>` | `{}` | Manual orders of account and note IDs, by the game's place ID, or an empty key for no game. |
+| `perGame` | `bool` | `false` | Whether pins, destinations, and groups saved by an older version were moved to a game. |
 | `tags` | `Vec<AccountTag>` | `[]` | Account tags. |
 | `notifyOnDrop` | `bool` | `false` | Notify when an account leaves a game. |
 | `alwaysOnTop` | `bool` | `false` | Keep the main window above others. |
@@ -116,8 +121,12 @@ file has camelCase keys. See
 A `RecentPlace` is `{ "placeId": String, "name": Option<String> }`. `name` is `null` until Toolblox
 looks it up. `Settings::validate`
 requires a valid `placeId` when it's non-empty, at most `MAX_RECENT_PLACES` (10) recent places,
-each with a valid place ID and a name of at most 100 characters, valid groups and tags, and valid widget IDs in
+each with a valid place ID and a name of at most 100 characters, valid groups, tags, notes, and orders, and valid widget IDs in
 `disabledWidgets` and the keys of `widgetSettings`.
+
+The Accounts page is arranged per game. The current game is the default destination's place ID, and
+there's none when the destination is empty or a player. `Storage::move_to_games` runs once at
+startup, and gives the pins, destinations, and groups from an older version to the current game.
 
 `Settings::remember_place` moves a place to the front of `recentPlaces`, keeping any name already
 looked up, and truncates the list to five. It runs when the default place changes or a
@@ -548,7 +557,8 @@ that URI to the operating system, which starts the installed Roblox client.
 `join_account_ids` resolves a place per account in this order:
 
 1. the `place_id` argument, when the caller passed one;
-2. the account's own `place_id` override;
+2. the account's own destination for the current game, from `game_places`, or `place_id` without a
+   game;
 3. the default place, `settings.place_id`.
 
 If none is set the join fails with "No place is set to join. Can you set one on the Accounts
@@ -653,7 +663,8 @@ renders `state.accounts` from `AppState`. It never holds anything secret; every 
 | `accounts.toolbar` slot | Widget-contributed toolbar items. See [Slots](/docs/widgets/reference/slots/). |
 | Default place field | Accepts a place ID or game link, or a game name, which lists matches from `bridge.searchPlaces` to pick from. On blur or Enter: empty clears the default; otherwise `parsePlaceId` runs, `bridge.placeExists` confirms the place (a failed check is treated as existing), and `patchSettings("placeId", ...)` saves it. Text that isn't a valid place stays in the field, marked `aria-invalid`, and the saved default is kept. The known game name shows after the place ID. |
 | Recent places menu | Shown when `recentPlaces` is non-empty. Anchored to the field, it lists names (or "Unknown game") and IDs; choosing one sets the default. |
-| Search | Filters by username, display name, and notes, case-insensitively. |
+| Search | Filters accounts and text notes by name, text, and tags, case-insensitively. |
+| **Add a note** | Opens an empty text note at the top of the list. It's saved on blur when it has text, and Escape discards it. |
 | **Add** | Calls `bridge.beginRobloxLogin()`, shows a spinner while the sign-in window is open, then refreshes. |
 
 ### Selection
@@ -670,7 +681,7 @@ Accounts are ordered by `sortAccounts` from `logic.ts`: `last_played` sorts by `
 `manual` keeps the saved order. Each row shows:
 
 - a drag handle, only in manual order with no search query. Dragging uses pointer capture and
-  `document.elementFromPoint` to find the target row, then saves with `bridge.reorderAccounts`;
+  `document.elementFromPoint` to find the target row, then saves the game's order in the `accountOrders` setting;
 - a checkbox while any row is selected;
 - the avatar when **Show avatars** is on (smaller in compact mode);
 - the display name, and `@username` when different;
@@ -683,6 +694,10 @@ Accounts are ordered by `sortAccounts` from `logic.ts`: `last_played` sorts by `
 - a **Join** button, or **Sign in again** when the session expired;
 - a menu with **Select** or **Deselect**, **Move up** and **Move down** (manual order only), **Set place…** or **Change
   place…**, **Use default place** when an override exists, and **Remove**.
+
+Text notes are listed with the accounts through `listEntries` and `noteEntry`, so they pin, sort,
+reorder, tag, and search the same way. They have no checkbox, status, or **Join** button, and their
+menu holds **Move up**, **Move down**, **Copy note**, and **Delete note**.
 
 **Remove** opens a confirmation ("Removes the account and its saved session from this device.")
 and calls `bridge.removeAccount`. On the Rust side, `remove_account` deletes the account from
@@ -700,7 +715,7 @@ account whose session is still stored.
 | Rust → Roblox | Cookie, CSRF token | HTTPS only, no redirects, sensitive header, fixed error messages. |
 | Rust → OS | `roblox-player:` URI with ticket | Place ID is digits only; launcher URL encoded; URI never logged or returned. |
 | Rust → React and widgets | `AccountView`, `SettingsDto`, IDs | Typed DTOs with no secret fields, guarded by a test. |
-| React and widgets → Rust | Account IDs, place input, notes | Every command re-validates: place IDs re-parsed, notes length-checked, account IDs looked up, orders checked for completeness. |
+| React and widgets → Rust | Account IDs, place input, notes | Every command re-validates: place IDs re-parsed, notes length-checked, account IDs looked up. |
 
 Module widgets run with the same JavaScript privileges as the interface, so these Rust-side checks
 are what keep sessions out of reach of widget code. See

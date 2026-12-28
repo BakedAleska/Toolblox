@@ -1,5 +1,5 @@
 import { AppWindow, ArrowLeft, ExternalLink, LayoutDashboard, Minimize2, Monitor, Moon, PictureInPicture2, Proportions, Puzzle, Settings as SettingsIcon, ShieldAlert, Sun, Users } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./index.css";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,7 +9,7 @@ import { bridge, copyFailureReport, isDemo } from "@/bridge";
 import { ErrorBoundary, PageError } from "@/ErrorBoundary";
 import { pageOf, useCustomTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { SIDEBAR_COLLAPSED, accountName, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, settingsLoaded, settingsSaveEnded, shownSettings, stepSidebarWidth, type SettingsSync } from "@/logic";
+import { SIDEBAR_COLLAPSED, accountName, accountsForGame, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, settingsLoaded, settingsSaveEnded, shownSettings, stepSidebarWidth, type SettingsSync } from "@/logic";
 import { Accounts } from "@/screens/Accounts";
 import { Dashboard } from "@/screens/Dashboard";
 import { MiniWindow } from "@/screens/Mini";
@@ -100,7 +100,9 @@ function useTheme(mode: ThemeMode = "system") {
 
 function App() {
   const [startup, setStartup] = useState<StartupStatus>();
-  const [state, setState] = useState<AppState>();
+  const [loadedState, setState] = useState<AppState>();
+  /** What every page and widget sees: the accounts as arranged in the current game. */
+  const state = useMemo(() => loadedState && { ...loadedState, accounts: accountsForGame(loadedState.accounts, loadedState.settings) }, [loadedState]);
   const [loadError, setLoadError] = useState("");
   const [route, setRoute] = useState<AppRoute>(routeFromHash);
   const toasts = useToasts();
@@ -558,7 +560,9 @@ const copyLogs = (notify: (message: string) => void) => (message: string) =>
 
 /** A widget's page and settings in its own window. Only that widget's module runs here. */
 export function PopoutApp({ widgetId }: { widgetId: string }) {
-  const [state, setState] = useState<AppState>();
+  const [loadedState, setState] = useState<AppState>();
+  /** What every page and widget sees: the accounts as arranged in the current game. */
+  const state = useMemo(() => loadedState && { ...loadedState, accounts: accountsForGame(loadedState.accounts, loadedState.settings) }, [loadedState]);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState<"page" | "settings">("page");
   const toasts = useToasts();

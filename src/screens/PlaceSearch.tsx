@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { lift } from "@/lib/motion";
 import { bridge } from "@/bridge";
-import { accountName, parseJoinTarget, parsePlaceId, sortAccounts, targetUserId } from "@/logic";
+import { accountName, currentGame, parseJoinTarget, parsePlaceId, sortAccounts, targetUserId } from "@/logic";
 import { Avatar, EmptyState, IconButton, Screen, Spinner, TargetKindToggle, failure, placeLabel, usePlaceSearch, usePlayerSearch, type ScreenProps } from "@/shared";
 import type { Account, PlayerMatch, Relationship, SocialAction } from "@/types";
 
@@ -84,7 +84,7 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
       void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: target } : group))
         .then((saved) => { if (saved) rest.done(`Destination saved for ${forGroup.name}.`); });
     }
-    else if (forAccount) void bridge.setAccountPlace(forAccount.id, target).then(() => { rest.done(`Destination saved for ${accountName(forAccount)}.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
+    else if (forAccount) void bridge.setAccountPlace(forAccount.id, target, currentGame(appState.settings.placeId)).then(() => { rest.done(`Destination saved for ${accountName(forAccount)}.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
     else { destinationPeek.pending = true; void patchSettings("placeId", target); }
     navigate("/accounts");
   };
@@ -95,9 +95,9 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
       void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: undefined } : group))
         .then((saved) => { if (saved) rest.done(`${forGroup.name} uses each account's destination.`); });
     }
-    else if (forAccount) void bridge.setAccountPlace(forAccount.id, null).then(() => { rest.done(`${accountName(forAccount)} uses the default destination.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
+    else if (forAccount) void bridge.setAccountPlace(forAccount.id, null, currentGame(appState.settings.placeId)).then(() => { rest.done(`${accountName(forAccount)} uses the default destination.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
     else {
-      void patchSettings("placeId", "").then((saved) => { if (saved) rest.done("No default destination. Accounts show their general notes and tags."); });
+      void patchSettings("placeId", "").then((saved) => { if (saved) rest.done("No default destination. Accounts shows what's arranged without a game."); });
     }
     navigate("/accounts");
   };

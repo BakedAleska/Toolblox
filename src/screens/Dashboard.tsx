@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { accountName, relativeTime, sortAccounts } from "@/logic";
+import { accountName, currentGame, inGame, isNote, listEntries, relativeTime, sortAccounts } from "@/logic";
 import { AccountCard, AccountName, Avatar, Hint, IconButton, Panel, Screen, SectionTitle, Spinner, WidgetFrame, failure, placeLabel, presenceLabel, type ScreenProps } from "@/shared";
 import { showAccountMenu } from "@/screens/Accounts";
 import type { Account, AppRoute, OnlineFriend } from "@/types";
 import { FromWidget, WidgetSlot } from "@/widgets/host";
 import { GroupCard } from "@/screens/Groups";
+import { NoteCard } from "@/screens/Notes";
 
 type Severity = "destructive" | "warning" | "neutral";
 const severityStyles: Record<Severity, string> = {
@@ -80,10 +81,10 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 export function Dashboard({ state, navigate, notify, join, joining, cancelJoin, signIn }: ScreenProps) {
   const { accounts, settings, installedWidgets } = state;
   const [hero] = sortAccounts(accounts, "last_played");
-  const pinned = sortAccounts(accounts, settings.sortOrder).filter((account) => account.pinned);
+  const pinned = sortAccounts(listEntries(accounts, settings), settings.sortOrder).filter((entry) => entry.pinned);
   const enabledWidgets = installedWidgets.filter(({ enabled }) => enabled);
   const place = hero?.placeId || settings.placeId;
-  const pinnedGroups = (settings.groups ?? []).filter(({ pinned: isPinned }) => isPinned);
+  const pinnedGroups = inGame(settings.groups ?? [], currentGame(settings.placeId)).filter(({ pinned: isPinned }) => isPinned);
   const [pinnedGrid, moreBelow] = useMoreBelow(pinned.length + pinnedGroups.length > 0);
   const signedIn = accounts.filter(({ sessionExpired }) => !sessionExpired);
   const friendSources = settings.friendsSource === "all" ? signedIn
@@ -141,14 +142,16 @@ export function Dashboard({ state, navigate, notify, join, joining, cancelJoin, 
 
       <WidgetSlot name="dashboard.stats" props={{}} wrap={(children) => <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-list">{children}</div>} />
 
-    {accounts.length > 0 && <section aria-label="Pinned" className="flex min-h-24 flex-1 basis-0 flex-col gap-1">
+    {(accounts.length > 0 || pinned.length > 0) && <section aria-label="Pinned" className="flex min-h-24 flex-1 basis-0 flex-col gap-1">
         <SectionTitle action={<Button variant="ghost" size="sm" className="-mr-2.5 text-muted-foreground" onClick={() => navigate("/accounts")}>
           View all<ChevronRight data-icon="inline-end" aria-hidden="true" />
         </Button>}>Pinned</SectionTitle>
         {pinned.length + pinnedGroups.length ? <div ref={pinnedGrid} className={cn(cardGrid, moreBelow && "mask-b-from-70%")}>
           {pinnedGroups.map((group) => <GroupCard key={group.id} state={state} join={join} joining={joining} cancelJoin={cancelJoin} group={group} simple
             className={settings.compactMode ? "h-12 py-2" : "h-14 py-2"} />)}
-          {pinned.map((account) => <AccountCard key={account.id} account={account} showAvatar={settings.showAvatars}
+          {pinned.map((account) => isNote(account) ? <NoteCard key={account.id} text={account.notes} showMark={settings.showAvatars}
+            markClassName={settings.compactMode ? "size-8" : "size-9"} className={settings.compactMode ? "h-12 py-2" : "h-14 py-2"} />
+            : <AccountCard key={account.id} account={account} showAvatar={settings.showAvatars}
             avatarClassName={settings.compactMode ? "size-8" : "size-9"} className={settings.compactMode ? "h-12 py-2" : "h-14 py-2"}
             actions={account.sessionExpired
               ? <IconButton label={`Sign in again as ${accountName(account)}`} size="icon-sm" onClick={() => void signIn(account.id)}><KeyRound /></IconButton>

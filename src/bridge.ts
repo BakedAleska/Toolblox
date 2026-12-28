@@ -3,7 +3,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { version } from "../package.json";
-import { failureReport } from "./logic";
+import { accountsForGame, failureReport } from "./logic";
 import type { ShareMessage, ShareTransport } from "./widgets/share";
 import type { Account, AppState, CatalogueEntry, LogLevel, OnlineFriend, PlaceMatch, PlayerMatch, Relationship, Settings, SocialAction, StartupStatus, WidgetSummary } from "./types";
 
@@ -68,6 +68,8 @@ const demoState: AppState = {
     widgetsOpenInstalled: false,
     groups: [{ id: "demo-farm", name: "Farming alts", accountIds: [101, 106, 108, 107], pinned: true, placeId: "8737899170", notes: "Pet Simulator grind" }],
     tags: [{ id: "demo-main", name: "Main", color: "green", accountIds: [101] }, { id: "demo-trade", name: "Trading", color: "blue", accountIds: [103, 101] }],
+    notes: [{ id: -1, text: "Restock potions before the weekend event", pinned: true, tagIds: ["demo-trade"], addedAt: minutesAgo(20) }],
+    accountOrders: {},
   },
   safeMode: false,
   popouts: [],
@@ -257,7 +259,7 @@ export const bridge = {
       for (const account of demoState.accounts) {
         if (!accountIds.includes(account.id)) continue;
         account.lastPlayedAt = Date.now();
-        const target = placeId || account.placeId || demoState.settings.placeId || undefined;
+        const target = placeId || accountsForGame([account], demoState.settings)[0].placeId || demoState.settings.placeId || undefined;
         if (target?.startsWith("@")) { account.presence = "playing"; continue; }
         account.lastPlaceId = target;
         if (!account.lastPlaceId) continue;
@@ -265,12 +267,6 @@ export const bridge = {
         account.gamePlaceId = Number(account.lastPlaceId);
         account.gameName = demoState.recentPlaces.find((place) => place.placeId === account.lastPlaceId)?.name;
       }
-    }),
-
-  reorderAccounts: (accountIds: number[]) =>
-    call<void>("reorder_accounts", { accountIds }, () => {
-      const positions = new Map(accountIds.map((id, index) => [id, index]));
-      demoState.accounts.sort((a, b) => (positions.get(a.id) ?? 0) - (positions.get(b.id) ?? 0));
     }),
 
   saveSettings: (settings: Settings) =>
@@ -320,18 +316,21 @@ export const bridge = {
       demoState.recentPlaces = demoState.recentPlaces.filter((place) => place.placeId !== placeId);
     }),
 
-  setAccountPlace: (accountId: number, placeId: string | null) =>
-    call<void>("set_account_place", { accountId, placeId }, () => {
+  /** Sets or clears where an account joins while `game` is the default destination, or while no game is. */
+  setAccountPlace: (accountId: number, placeId: string | null, game?: string) =>
+    call<void>("set_account_place", { accountId, placeId, game: game ?? null }, () => {
       const account = demoState.accounts.find(({ id }) => id === accountId);
-      if (account) account.placeId = placeId || undefined;
+      if (account && !game) account.placeId = placeId || undefined;
+      else if (account && game) { const { [game]: _, ...rest } = account.gamePlaces ?? {}; account.gamePlaces = placeId ? { ...rest, [game]: placeId } : rest; }
       if (placeId) rememberDemoPlace(placeId);
     }),
 
-  /** Pins an account to the dashboard, or unpins it. */
-  setAccountPinned: (accountId: number, pinned: boolean) =>
-    call<void>("set_account_pinned", { accountId, pinned }, () => {
+  /** Pins an account to the dashboard, or unpins it, while `game` is the default destination, or while no game is. */
+  setAccountPinned: (accountId: number, pinned: boolean, game?: string) =>
+    call<void>("set_account_pinned", { accountId, pinned, game: game ?? null }, () => {
       const account = demoState.accounts.find(({ id }) => id === accountId);
-      if (account) account.pinned = pinned;
+      if (account && !game) account.pinned = pinned;
+      else if (account && game) account.pinnedGames = [...(account.pinnedGames ?? []).filter((id) => id !== game), ...pinned ? [game] : []];
     }),
 
   installWidget: (entry: CatalogueEntry) =>

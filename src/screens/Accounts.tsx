@@ -1,5 +1,5 @@
-import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, KeyRound, GripVertical, ListChecks, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, KeyRound, GripVertical, ListChecks, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, StickyNote, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -7,13 +7,14 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from "@/components/ui/input";
 import { bridge } from "@/bridge";
 import { cn } from "@/lib/utils";
-import { accountName, currentGame, matchAccount, noteFor, relativeTime, setTagMember, sortAccounts, tagMembers, targetUserId } from "@/logic";
+import { accountName, currentGame, inGame, isNote, listEntries, matchAccount, noteFor, relativeTime, setTagMember, sortAccounts, tagMembers, targetUserId } from "@/logic";
 import { AccountCard, EmptyState, Hint, IconButton, Panel, Screen, Spinner, PresenceMark, placeLabel, presenceLabel, presenceShort, type ScreenProps, failure } from "@/shared";
 import type { Account } from "@/types";
 import { WidgetSlot } from "@/widgets/host";
 import { destinationPeek, searchDestinationFor, searchGroupDestinationFor } from "@/screens/PlaceSearch";
 import { GroupCard, editGroup, matchGroup } from "@/screens/Groups";
-import type { AccountGroup, AccountTag, TagColor } from "@/types";
+import { NoteCard } from "@/screens/Notes";
+import type { AccountGroup, AccountTag, Note, TagColor } from "@/types";
 
 /** Fades a row control in while the row is hovered or focused. Touch screens always show it. */
 const reveal = "opacity-0 transition-opacity duration-200 motion-reduce:transition-none group-hover:opacity-100 group-has-focus-visible:opacity-100 group-has-data-popup-open:opacity-100 pointer-coarse:opacity-100";
@@ -50,18 +51,16 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     const timer = window.setTimeout(() => setActionsFor(undefined), 200);
     return () => window.clearTimeout(timer);
   }, [menuFor]);
-  const [pendingOrder, setPendingOrder] = useState<Account[]>();
   /** Pin changes show at once and are saved in the background. Each is dropped once saved. */
   const [pinOverrides, setPinOverrides] = useState<Record<number, boolean>>({});
-  /** Pinned accounts come first, each group in the chosen order. */
-  const saved = useMemo(() => {
-    const accounts = state.accounts.map((account) => account.id in pinOverrides ? { ...account, pinned: pinOverrides[account.id] } : account);
-    const ordered = sortAccounts(accounts, settings.sortOrder);
+  /** The game's accounts and notes: pinned ones first, then the rest, each in the chosen order. */
+  const sorted = useMemo(() => {
+    const entries = listEntries(state.accounts, settings).map((account) => account.id in pinOverrides ? { ...account, pinned: pinOverrides[account.id] } : account);
+    const ordered = sortAccounts(entries, settings.sortOrder);
     return [...ordered.filter(({ pinned }) => pinned), ...ordered.filter(({ pinned }) => !pinned)];
-  }, [state.accounts, settings.sortOrder, pinOverrides]);
+  }, [state.accounts, settings, pinOverrides]);
   const query = search.trim();
-  const sorted = pendingOrder ?? saved;
-  useEffect(() => { if (openFirstMenu) { openFirstMenu = false; setMenuFor(sorted[0]?.id); } }, []);
+  useEffect(() => { if (openFirstMenu) { openFirstMenu = false; setMenuFor(sorted.find((entry) => !isNote(entry))?.id); } }, []);
   /** Open row actions close on Escape or a press outside them. */
   useEffect(() => {
     if (menuFor === undefined) return;
@@ -72,14 +71,27 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape); };
   }, [menuFor]);
   const tags = settings.tags ?? [];
-  /** Notes and tags belong to the default destination's game, when it is one. */
+  /** Everything arranged here belongs to the default destination's game, when it is one. */
   const game = currentGame(settings.placeId);
-  const tagsOf = (account: Account) => tags.filter((tag) => tagMembers(tag, game).includes(account.id));
+  const notes = settings.notes;
+  const noteOf = (id: number) => notes.find((note) => note.id === id);
+  const saveNote = (note: Note) => patchSettings("notes", notes.some(({ id }) => id === note.id) ? notes.map((current) => current.id === note.id ? note : current) : [...notes, note]);
+  /** Whether an empty note is open at the top of the list. It's saved once it has text. */
+  const [drafting, setDrafting] = useState(false);
+  const tagsOf = (account: Account) => tags.filter((tag) => isNote(account) ? noteOf(account.id)?.tagIds.includes(tag.id) : tagMembers(tag, game).includes(account.id));
+  const setTag = (account: Account, tag: AccountTag, on: boolean) => {
+    if (!isNote(account)) { void saveTag(setTagMember(tag, account.id, on, game)); return; }
+    const note = noteOf(account.id);
+    if (!note) return;
+    if (!tags.some(({ id }) => id === tag.id)) void saveTag(tag);
+    void saveNote({ ...note, tagIds: [...note.tagIds.filter((id) => id !== tag.id), ...on ? [tag.id] : []] });
+  };
   const saveTag = (tag: AccountTag) => patchSettings("tags", tags.some(({ id }) => id === tag.id) ? tags.map((current) => current.id === tag.id ? tag : current) : [...tags, tag]);
-  const deleteTag = (tag: AccountTag) => confirm({ title: `Delete ${tag.name}?`, message: "Deletes the tag from every account. The accounts stay on this device.", action: "Delete", danger: true,
+  const deleteTag = (tag: AccountTag) => confirm({ title: `Delete ${tag.name}?`, message: "Deletes the tag from every account and note, in every game. The accounts and notes stay on this device.", action: "Delete", danger: true,
     run: async () => { if (await patchSettings("tags", tags.filter(({ id }) => id !== tag.id))) done(`Deleted ${tag.name}.`); } });
-  const tagLine = (account: Account) => tagsOf(account).map((tag) => <TagChip key={tag.id} tag={tag} accountId={account.id} game={game} save={saveTag} />);
-  const visible = query ? sorted.filter((account) => matchAccount({ ...account, notes: noteFor(account, game) }, query, tagsOf(account).map(({ name }) => name).join(" "))) : sorted;
+  const tagLine = (account: Account) => tagsOf(account).map((tag) => <TagChip key={tag.id} tag={tag} save={saveTag} remove={() => setTag(account, tag, false)} />);
+  const visible = query ? sorted.filter((account) => matchAccount(isNote(account) ? account : { ...account, notes: noteFor(account, game) }, query, tagsOf(account).map(({ name }) => name).join(" "))) : sorted;
+  const visibleAccounts = visible.filter((entry) => !isNote(entry));
   const reorderable = settings.sortOrder === "manual" && !query;
 
   /** Selection starts from the header button or a double-click, and stays on until stopped. */
@@ -89,9 +101,10 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const joiningSelected = [...selected].filter((id) => joining.includes(id));
   const stopSelecting = () => { setSelected(new Set()); setSelectMode(false); };
   const groups = settings.groups ?? [];
-  const shownGroups = [...groups.filter(({ pinned }) => pinned), ...groups.filter(({ pinned }) => !pinned)].filter((group) => !query || matchGroup(state, group, query));
+  const gameGroups = inGame(groups, game);
+  const shownGroups = gameGroups.filter((group) => !query || matchGroup(state, group, query));
   const openGroup = (group: AccountGroup) => { editGroup(group); navigate("/accounts/group"); };
-  const newGroup = (accountIds: number[]) => openGroup({ id: crypto.randomUUID(), name: "", accountIds, pinned: false, notes: "" });
+  const newGroup = (accountIds: number[]) => openGroup({ id: crypto.randomUUID(), game, name: "", accountIds, pinned: false, notes: "" });
   const saveGroup = (group: AccountGroup) => {
     const exists = groups.some(({ id }) => id === group.id);
     void patchSettings("groups", exists ? groups.map((current) => current.id === group.id ? group : current) : [...groups, group]);
@@ -125,22 +138,50 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     toggleSelection(id);
   };
   const addAccount = async () => { setAdding(true); try { const account = await bridge.beginRobloxLogin(); done(`Added ${accountName(account)}.`); await refresh(); } catch (error) { notify(failure(`Sign-in didn't complete. Was the sign-in window closed?`, error)); } finally { setAdding(false); } };
-  const persistOrder = (next: Account[]) => { setPendingOrder(next); return bridge.reorderAccounts(next.map(({ id }) => id)).then(refresh).catch((error) => notify(failure(`The order wasn't saved. Does refreshing help?`, error))).finally(() => setPendingOrder(undefined)); };
+  const persistOrder = (next: Account[]) => patchSettings("accountOrders", { ...settings.accountOrders, [game ?? ""]: next.map(({ id }) => id) });
   const move = (id: number, direction: -1 | 1) => { const index = sorted.findIndex((account) => account.id === id); const target = index + direction; if (index < 0 || target < 0 || target >= sorted.length) return; const next = [...sorted];[next[index], next[target]] = [next[target], next[index]]; void persistOrder(next); };
   const drop = (targetId?: number) => { setDragged(undefined); setOver(undefined); if (dragged === undefined || targetId === undefined || dragged === targetId) return; const next = [...sorted]; const from = next.findIndex(({ id }) => id === dragged); const to = next.findIndex(({ id }) => id === targetId); next.splice(to, 0, next.splice(from, 1)[0]); void persistOrder(next); };
   const rowAt = (event: PointerEvent<Element>) => { const id = (document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-account-id]") as HTMLElement | null)?.dataset.accountId; return id ? Number(id) : undefined; };
-  const setAccountPinned = (account: Account, pinned: boolean) => {
+  const setPinned = (account: Account, pinned: boolean) => {
+    const note = noteOf(account.id);
+    if (note) return saveNote({ ...note, pinned }).then((saved) => { if (saved) done(`${pinned ? "Pinned" : "Unpinned"} the note ${pinned ? "to" : "from"} the dashboard.`); });
     setPinOverrides((current) => ({ ...current, [account.id]: pinned }));
     const settle = () => setPinOverrides(({ [account.id]: _, ...rest }) => rest);
-    return bridge.setAccountPinned(account.id, pinned).then(() => { done(`${pinned ? "Pinned" : "Unpinned"} ${accountName(account)} ${pinned ? "to" : "from"} the dashboard.`); return refresh(); }).finally(settle).catch((error) => notify(failure(`The account wasn't ${pinned ? "pinned" : "unpinned"}. Does retrying help?`, error)));
+    return bridge.setAccountPinned(account.id, pinned, game).then(() => { done(`${pinned ? "Pinned" : "Unpinned"} ${accountName(account)} ${pinned ? "to" : "from"} the dashboard.`); return refresh(); }).finally(settle).catch((error) => notify(failure(`The account wasn't ${pinned ? "pinned" : "unpinned"}. Does retrying help?`, error)));
   };
-  const setAccountPlace = (account: Account, placeId: string | null) => bridge.setAccountPlace(account.id, placeId).then(() => { done(`${accountName(account)} uses the default destination.`); return refresh(); }).catch((error) => notify(failure(`The place wasn't saved. Does retrying help?`, error)));
+  const setAccountPlace = (account: Account, placeId: string | null) => bridge.setAccountPlace(account.id, placeId, game).then(() => { done(`${accountName(account)} uses the default destination.`); return refresh(); }).catch((error) => notify(failure(`The place wasn't saved. Does retrying help?`, error)));
+
+  const dragHandle = (id: number) => reorderable && <GripVertical className="size-4 shrink-0 cursor-grab touch-none text-muted-foreground/50 group-hover:text-muted-foreground active:cursor-grabbing" aria-hidden="true"
+    onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setDragged(id); }}
+    onPointerMove={(event) => { if (dragged !== undefined) setOver(rowAt(event)); }}
+    onPointerUp={(event) => drop(rowAt(event))} onPointerCancel={() => drop()} />;
+  const moveButtons = (id: number, index: number) => reorderable && <>
+    <IconButton label="Move up" size="icon-sm" className="text-muted-foreground" disabled={index === 0} onClick={() => move(id, -1)}><ArrowUp /></IconButton>
+    <IconButton label="Move down" size="icon-sm" className="text-muted-foreground" disabled={index === visible.length - 1} onClick={() => move(id, 1)}><ArrowDown /></IconButton>
+  </>;
+  /** A row's actions, which slide open from its More button. */
+  const rowActions = (account: Account, children: ReactNode) => {
+    const open = menuFor === account.id;
+    return <>
+      <span data-account-actions={account.id} inert={!open} className={cn("grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none", open ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0")}>
+        <span className="flex min-w-0 items-center gap-1 overflow-hidden" role="group" aria-label={`Actions for ${accountName(account)}`}>{(open || actionsFor === account.id) && children}</span>
+      </span>
+      <IconButton label={open ? "Hide actions" : `More actions for ${accountName(account)}`} size="icon-sm" aria-expanded={open} data-actions-toggle={account.id}
+        className={cn("text-muted-foreground", open ? "opacity-100" : reveal)} onClick={() => setMenuFor(open ? undefined : account.id)}>
+        {open ? <X /> : <MoreHorizontal />}
+      </IconButton>
+    </>;
+  };
+  const pinButton = (account: Account) => <IconButton label={account.pinned ? "Unpin from dashboard" : "Pin to dashboard"} size="icon-sm" aria-pressed={account.pinned}
+    className={cn("text-muted-foreground", !account.pinned && reveal)} onClick={() => void setPinned(account, !account.pinned)}>
+    <Star className={cn(account.pinned && "fill-current")} />
+  </IconButton>;
 
   return <Screen title="Accounts" tools={<><IconButton label="New group" className="text-muted-foreground" onClick={() => newGroup([])}><FolderPlus /></IconButton><IconButton label={selecting ? "Stop selecting" : "Select accounts"} className="text-muted-foreground" aria-pressed={selecting}
     onClick={() => { if (selecting) stopSelecting(); else setSelectMode(true); }}><ListChecks /></IconButton></>} toolbar={<>
     <WidgetSlot name="accounts.toolbar" props={{}} />
     <label className="relative min-w-40 flex-1 basis-0">
-      <span className="sr-only">Search accounts by name, note, or tag</span>
+      <span className="sr-only">Search accounts and notes by name, text, or tag</span>
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <Input type="search" name="search" value={search} placeholder="Search…" spellCheck={false} aria-describedby={query ? "search-count" : undefined}
         className="pr-24 pl-8 [&::-webkit-search-cancel-button]:hidden" onChange={(event) => setSearch(event.target.value)}
@@ -160,11 +201,12 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
       </span>
     </Button>
     {nextJoin.default && <IconButton label="Clear the next join destination" className="-ml-1 text-muted-foreground" onClick={() => setNextJoin("default")}><X /></IconButton>}
+    <IconButton label="Add a note" variant="outline" onClick={() => { setSearch(""); setDrafting(true); }}><StickyNote /></IconButton>
     <Button onClick={() => void addAccount()} disabled={adding}>{adding ? <Spinner /> : <Plus />}Add</Button>
   </>}>
     {selecting && <Panel className="flex animate-in items-center gap-1 py-2 pr-2 pl-3 fade-in-0 slide-in-from-top-1">
       <span className="mr-auto text-sm font-medium" aria-live="polite">{selected.size ? `${selected.size} selected` : "Select accounts to join"}</span>
-      {selected.size < visible.length && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(visible.map(({ id }) => id)))}>Select all</Button>}
+      {selected.size < visibleAccounts.length && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(visibleAccounts.map(({ id }) => id)))}>Select all</Button>}
       {joiningSelected.length
         ? <Button size="sm" variant="outline" onClick={() => cancelJoin(joiningSelected)} aria-label={`Cancel ${joiningSelected.length === 1 ? "the join" : `${joiningSelected.length} joins`}`}>
           <Spinner />{joinProgress && joinProgress.total > 1 ? `Joining ${joinProgress.done} of ${joinProgress.total}` : "Joining"} · Cancel
@@ -175,26 +217,41 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
       <IconButton label="Stop selecting" size="icon-sm" onClick={stopSelecting}><X /></IconButton>
     </Panel>}
 
-    {state.accounts.length === 0 ? <EmptyState icon={<Users />} title="No accounts" action={<Button onClick={() => void addAccount()} disabled={adding}><Plus />Add account</Button>} />
-      : visible.length + shownGroups.length === 0 ? <EmptyState icon={<Search />} title="No results" />
+    {!sorted.length && !drafting ? <EmptyState icon={<Users />} title="No accounts" action={<Button onClick={() => void addAccount()} disabled={adding}><Plus />Add account</Button>} />
+      : visible.length + shownGroups.length === 0 && !drafting ? <EmptyState icon={<Search />} title="No results" />
         : <div className="grid content-start gap-list @5xl:grid-cols-2 @[96rem]:grid-cols-3">
+          {drafting && <div className="col-span-full"><NoteCard text="" autoFocus cancel={() => setDrafting(false)} showMark={settings.showAvatars} markClassName={settings.compactMode ? "size-8" : "size-10"} className={cn(settings.compactMode && "py-2")}
+            save={(text) => { setDrafting(false); if (text) void saveNote({ id: -Date.now(), game, text, pinned: false, tagIds: [], addedAt: Math.floor(Date.now() / 1000) }); return text; }} /></div>}
           {pinnedGroups.length > 0 && <>{grouped && <h2 className="col-span-full text-xs font-medium text-muted-foreground">Pinned</h2>}{pinnedGroups.map(groupCard)}</>}
           {visible.map((account, index) => <Fragment key={account.id}>
-          {grouped && !(account.pinned && pinnedGroups.length > 0) && (index === 0 || visible[index - 1].pinned !== account.pinned) && <h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (index > 0 || pinnedGroups.length > 0) && "mt-2")}>{account.pinned ? "Pinned" : "Other accounts"}</h2>}
-          <AccountCard data-account-id={account.id} account={account}
+          {grouped && !(account.pinned && pinnedGroups.length > 0) && (index === 0 || visible[index - 1].pinned !== account.pinned) && <h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (index > 0 || pinnedGroups.length > 0) && "mt-2")}>{account.pinned ? "Pinned" : visibleAccounts.length < visible.length ? "Accounts and notes" : "Other accounts"}</h2>}
+          {isNote(account) ? <NoteCard data-account-id={account.id} text={account.notes} showMark={settings.showAvatars} markClassName={settings.compactMode ? "size-8" : "size-10"}
+            className={cn("group transition-opacity", settings.compactMode && "py-2", dragged === account.id && "opacity-50", over === account.id && dragged !== account.id && "ring-2 ring-ring")}
+            leading={dragHandle(account.id)}
+            save={(text) => { const note = noteOf(account.id); if (note && text && text !== note.text) void saveNote({ ...note, text }); return text || account.notes; }}
+            inline={tagsOf(account).length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">{tagLine(account)}</div>}
+            actions={<div className="flex items-center gap-1">
+              <TagPicker account={account} tags={tags} has={(tag) => tagsOf(account).includes(tag)} toggle={(tag, on) => setTag(account, tag, on)} remove={deleteTag} className={reveal} />
+              {rowActions(account, <>
+                {moveButtons(account.id, index)}
+                <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground"
+                  onClick={() => { setMenuFor(undefined); navigator.clipboard.writeText(account.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error))); }}><Copy /></IconButton>
+                <IconButton label="Delete note" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: "Delete this note?", message: "Deletes the note from this device.", action: "Delete", danger: true,
+                  run: async () => { if (await patchSettings("notes", notes.filter(({ id }) => id !== account.id))) done("Note deleted."); } }); }}><Trash2 /></IconButton>
+              </>)}
+              {pinButton(account)}
+            </div>} />
+          : <AccountCard data-account-id={account.id} account={account}
           showAvatar={settings.showAvatars} avatarClassName={settings.compactMode ? "size-8" : "size-10"}
           onClick={(event) => rowClick(event, account.id)} onDoubleClick={(event) => rowClick(event, account.id)}
           className={cn("group transition-opacity", selecting && "cursor-pointer", settings.compactMode && "py-2", dragged === account.id && "opacity-50", ((over === account.id && dragged !== account.id) || selected.has(account.id)) && "ring-2 ring-ring")}
           leading={<>
-            {reorderable && <GripVertical className="size-4 shrink-0 cursor-grab touch-none text-muted-foreground/50 group-hover:text-muted-foreground active:cursor-grabbing" aria-hidden="true"
-              onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setDragged(account.id); }}
-              onPointerMove={(event) => { if (dragged !== undefined) setOver(rowAt(event)); }}
-              onPointerUp={(event) => drop(rowAt(event))} onPointerCancel={() => drop()} />}
+            {dragHandle(account.id)}
             {selecting && <Checkbox checked={selected.has(account.id)} onCheckedChange={() => toggleSelection(account.id)} aria-label={`Select ${accountName(account)}`} />}
           </>}
           inline={<>
             {account.displayName && account.displayName !== account.name && <span className="truncate text-xs text-muted-foreground">@{account.name}</span>}
-            <TagPicker account={account} game={game} tags={tags} save={saveTag} remove={deleteTag} className={revealWidth} />
+            <TagPicker account={account} tags={tags} has={(tag) => tagsOf(account).includes(tag)} toggle={(tag, on) => setTag(account, tag, on)} remove={deleteTag} className={revealWidth} />
             {nextJoin[account.id] && <Hint label={`Next join only: ${nextJoin[account.id].name}. Then ${account.placeId ? placeLabel(state, account.placeId) : "the default destination"}.`}>
               <Badge variant="outline" className="min-w-0 shrink text-muted-foreground"><Repeat1 /><span className="truncate">{nextJoin[account.id].name}</span></Badge>
             </Hint>}
@@ -205,22 +262,16 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
               title={account.lastPlayedAt ? new Date(account.lastPlayedAt < 1_000_000_000_000 ? account.lastPlayedAt * 1000 : account.lastPlayedAt).toLocaleString() : undefined}>{relativeTime(account.lastPlayedAt)}</span>}
           </>}
           actions={<><div className="mr-1 flex items-center gap-1">
-            <span data-account-actions={account.id} className={cn("grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none", menuFor === account.id ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0")}
-              inert={menuFor !== account.id}>
-              <span className="flex min-w-0 items-center gap-1 overflow-hidden" role="group" aria-label={`Actions for ${accountName(account)}`}>
-                {(menuFor === account.id || actionsFor === account.id) && <>
-                  {reorderable && <>
-                    <IconButton label="Move up" size="icon-sm" className="text-muted-foreground" disabled={index === 0} onClick={() => move(account.id, -1)}><ArrowUp /></IconButton>
-                    <IconButton label="Move down" size="icon-sm" className="text-muted-foreground" disabled={index === visible.length - 1} onClick={() => move(account.id, 1)}><ArrowDown /></IconButton>
-                  </>}
+            {rowActions(account, <>
+                  {moveButtons(account.id, index)}
                   <IconButton label={account.placeId ? "Change destination" : "Set destination"} size="icon-sm" className="text-muted-foreground"
                     onClick={() => { setMenuFor(undefined); searchDestinationFor(account.id); navigate("/accounts/places"); }}><MapPin /></IconButton>
                   {nextJoin[account.id] && <IconButton label="Clear the next join destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); setNextJoin(account.id); }}><Undo2 /></IconButton>}
                   {account.placeId && <IconButton label="Use default destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); void setAccountPlace(account, null); }}><MapPinOff /></IconButton>}
-                  {groups.length ? <DropdownMenu>
+                  {gameGroups.length ? <DropdownMenu>
                     <Hint label="Add to group"><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Add to group" />}><FolderInput /></DropdownMenuTrigger></Hint>
                     <DropdownMenuContent className="w-48">
-                      {groups.map((group) => <DropdownMenuCheckboxItem key={group.id} checked={group.accountIds.includes(account.id)}
+                      {gameGroups.map((group) => <DropdownMenuCheckboxItem key={group.id} checked={group.accountIds.includes(account.id)}
                         onCheckedChange={(checked) => saveGroup({ ...group, accountIds: checked ? [...group.accountIds, account.id] : group.accountIds.filter((id) => id !== account.id) })}>
                         <span className="truncate">{group.name}</span>
                       </DropdownMenuCheckboxItem>)}
@@ -233,17 +284,8 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
                     onClick={() => { setMenuFor(undefined); navigator.clipboard.writeText(account.name).then(() => done(`Copied @${account.name}.`), (error) => notify(failure(`The username wasn't copied. Does retrying help?`, error))); }}><Copy /></IconButton>
                   {!account.sessionExpired && <IconButton label="Sign in again" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); void signIn(account.id); }}><KeyRound /></IconButton>}
                   <IconButton label="Remove" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: `Remove ${accountName(account)}?`, message: "Removes the account and its saved session from this device.", action: "Remove", danger: true, run: async () => { await bridge.removeAccount(account.id); done(`Removed ${accountName(account)}.`); await refresh(); } }); }}><Trash2 /></IconButton>
-                </>}
-              </span>
-            </span>
-            <IconButton label={menuFor === account.id ? "Hide actions" : `More actions for ${accountName(account)}`} size="icon-sm" aria-expanded={menuFor === account.id} data-actions-toggle={account.id}
-              className={cn("text-muted-foreground", menuFor === account.id ? "opacity-100" : reveal)} onClick={() => setMenuFor(menuFor === account.id ? undefined : account.id)}>
-              {menuFor === account.id ? <X /> : <MoreHorizontal />}
-            </IconButton>
-            <IconButton label={account.pinned ? "Unpin from dashboard" : "Pin to dashboard"} size="icon-sm" aria-pressed={account.pinned}
-              className={cn("text-muted-foreground", !account.pinned && reveal)} onClick={() => void setAccountPinned(account, !account.pinned)}>
-              <Star className={cn(account.pinned && "fill-current")} />
-            </IconButton></div>
+                </>)}
+            {pinButton(account)}</div>
             {account.sessionExpired
               ? <Button variant="outline" size="sm" onClick={() => void signIn(account.id)} aria-label={`Sign in again as ${accountName(account)}`}><KeyRound />Sign in again</Button>
               : <Button variant="outline" size="sm" onClick={() => joining.includes(account.id) ? cancelJoin([account.id]) : join([account.id])}
@@ -255,7 +297,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
             aria-label={game ? `Notes for ${accountName(account)} in ${placeLabel(state, game)}` : `Notes for ${accountName(account)}`}
             className={cn("block max-h-16 min-w-0 max-w-full resize-none rounded-lg bg-transparent px-1 text-xs text-muted-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", tagsOf(account).length ? "flex-none" : "flex-1")}
             onBlur={(event) => { if (event.target.value !== noteFor(account, game)) void bridge.updateAccountNotes(account.id, event.target.value, game).then(refresh).catch((error) => notify(failure(`The note wasn't saved. Does retrying help?`, error))); }} />{tagLine(account)}</div>}
-        </AccountCard></Fragment>)}
+        </AccountCard>}</Fragment>)}
           {otherGroups.length > 0 && <><h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (visible.length > 0 || pinnedGroups.length > 0) && "mt-2")}>Groups</h2>{otherGroups.map(groupCard)}</>}
         </div>}
     <span className="sr-only" aria-live="polite">{adding ? "Roblox sign-in window open." : ""}</span>
@@ -272,8 +314,8 @@ const nextColor = (tags: AccountTag[]): TagColor => {
   return colors.find((color) => color !== "gray" && !tags.some((tag) => tag.color === color)) ?? colors[tags.length % colors.length];
 };
 
-/** A tag on an account. Its menu renames or recolors the tag, or takes it off the account. */
-function TagChip({ tag, accountId, game, save }: { tag: AccountTag; accountId: number; game?: string; save: (tag: AccountTag) => void }) {
+/** A tag on an account or note. Its menu renames or recolors the tag, or takes it off. */
+function TagChip({ tag, save, remove }: { tag: AccountTag; save: (tag: AccountTag) => void; remove: () => void }) {
   const rename = (value: string) => { const name = value.trim(); if (name && name !== tag.name) save({ ...tag, name }); };
   return <DropdownMenu>
     <DropdownMenuTrigger render={<button type="button" className={cn(badgeVariants({ variant: "outline" }), "min-w-0 shrink cursor-pointer text-muted-foreground hover:bg-muted")} aria-label={`Tag ${tag.name}`} />}>
@@ -289,23 +331,21 @@ function TagChip({ tag, accountId, game, save }: { tag: AccountTag; accountId: n
         </DropdownMenuItem>)}
       </div>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => save(setTagMember(tag, accountId, false, game))}><X />Remove from account</DropdownMenuItem>
+      <DropdownMenuItem onClick={remove}><X />Remove tag</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;
 }
 
-/** Adds tags to an account: type a name to create one, or check existing tags. Each tag can be deleted here. */
-function TagPicker({ account, game, tags, save, remove, className }: { account: Account; game?: string; tags: AccountTag[]; save: (tag: AccountTag) => void; remove: (tag: AccountTag) => void; className?: string }) {
+/** Adds tags to an account or note: type a name to create one, or check existing tags. Each tag can be deleted here. */
+function TagPicker({ account, tags, has, toggle, remove, className }: { account: Account; tags: AccountTag[]; has: (tag: AccountTag) => boolean; toggle: (tag: AccountTag, on: boolean) => void; remove: (tag: AccountTag) => void; className?: string }) {
   const [text, setText] = useState("");
   const name = text.trim();
   const shown = tags.filter((tag) => tag.name.toLowerCase().includes(name.toLowerCase()));
   const exact = tags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
-  const has = (tag: AccountTag) => tagMembers(tag, game).includes(account.id);
-  const toggle = (tag: AccountTag, on: boolean) => save(setTagMember(tag, account.id, on, game));
   const add = () => {
     if (!name) return;
     if (exact) { if (!has(exact)) toggle(exact, true); }
-    else save(setTagMember({ id: crypto.randomUUID(), name, color: nextColor(tags), accountIds: [] }, account.id, true, game));
+    else toggle({ id: crypto.randomUUID(), name, color: nextColor(tags), accountIds: [] }, true);
     setText("");
   };
   const field = useRef<HTMLInputElement>(null);

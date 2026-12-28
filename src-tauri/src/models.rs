@@ -1,6 +1,6 @@
 //! Typed persisted data and frontend-safe account views.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -86,6 +86,13 @@ pub struct Settings {
     pub groups: Vec<AccountGroup>,
     /// Colored labels shown on accounts.
     pub tags: Vec<AccountTag>,
+    /// Text notes listed with the accounts.
+    pub notes: Vec<Note>,
+    /// Manual orders of accounts and notes, by the game's place ID, or an empty key for no game.
+    /// Accounts missing from an order follow it, in the order of `accounts.json`.
+    pub account_orders: BTreeMap<String, Vec<i64>>,
+    /// Whether pins, account destinations, and groups were moved to the game they belong to.
+    pub per_game: bool,
     /// Toolblox version that last opened with these settings. `None` before 0.4.8.
     pub last_seen_version: Option<String>,
     /// Unknown fields, kept when saving.
@@ -136,6 +143,9 @@ impl Default for Settings {
             recent_places: Vec::new(),
             groups: Vec::new(),
             tags: Vec::new(),
+            notes: Vec::new(),
+            account_orders: BTreeMap::new(),
+            per_game: false,
             last_seen_version: None,
             extra: Map::new(),
         }
@@ -143,8 +153,14 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Checks the place IDs, recent places, groups, tags, and widget IDs. Returns a user-facing
-    /// message on failure.
+    /// The default destination's place ID when it's a game. Pins, notes, tags, groups, orders, and
+    /// account destinations belong to it. `None` when it's unset or follows a player.
+    pub fn current_game(&self) -> Option<&str> {
+        Some(self.place_id.as_str()).filter(|place_id| is_place_id(place_id))
+    }
+
+    /// Checks the place IDs, recent places, groups, tags, notes, account orders, and widget IDs.
+    /// Returns a user-facing message on failure.
     pub fn validate(&self) -> Result<(), String> {
         if !self.place_id.is_empty() && !is_join_target(&self.place_id) {
             return Err("The saved place ID isn't valid. Can you enter it again?".into());
@@ -162,6 +178,14 @@ impl Settings {
         }
         validate_groups(&self.groups)?;
         validate_tags(&self.tags)?;
+        validate_notes(&self.notes)?;
+        if !self
+            .account_orders
+            .iter()
+            .all(|(game, ids)| (game.is_empty() || is_place_id(game)) && ids.len() <= 10_000)
+        {
+            return Err("The saved account order isn't valid. Can you reorder the list?".into());
+        }
         for id in self
             .disabled_widgets
             .iter()
@@ -200,8 +224,8 @@ pub fn is_join_target(value: &str) -> bool {
     is_place_id(value.strip_prefix('@').unwrap_or(value))
 }
 
-/// Most groups a settings file may hold.
-pub const MAX_GROUPS: usize = 50;
+/// Most groups a settings file may hold, across every game.
+pub const MAX_GROUPS: usize = 200;
 /// Most accounts one group may hold.
 const MAX_GROUP_MEMBERS: usize = 200;
 
@@ -212,6 +236,10 @@ const MAX_GROUP_MEMBERS: usize = 200;
 pub struct AccountGroup {
     pub id: String,
     pub name: String,
+    /// Place ID of the game the group belongs to. `None` shows it when no game is the default
+    /// destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
     #[serde(default)]
     pub account_ids: Vec<u64>,
     #[serde(default)]
@@ -254,6 +282,7 @@ fn validate_groups(groups: &[AccountGroup]) -> Result<(), String> {
                 .place_id
                 .as_deref()
                 .is_some_and(|id| !is_join_target(id))
+            || group.game.as_deref().is_some_and(|id| !is_place_id(id))
             || group.notes.chars().count() > 1_000
         {
             return invalid();
@@ -332,6 +361,54 @@ fn validate_tags(tags: &[AccountTag]) -> Result<(), String> {
     Ok(())
 }
 
+/// Most text notes a settings file may hold, across every game.
+pub const MAX_NOTES: usize = 500;
+
+/// A text note listed with the accounts. It can be pinned, tagged, and ordered, and never joins.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    /// Negative, so an order can hold notes and accounts together.
+    pub id: i64,
+    /// Place ID of the game the note belongs to. `None` shows it when no game is the default
+    /// destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
+    pub text: String,
+    #[serde(default)]
+    pub pinned: bool,
+    /// IDs of the note's tags. They may name deleted tags, which the interface leaves out.
+    #[serde(default)]
+    pub tag_ids: Vec<String>,
+    /// Unix time, in seconds, the note was added.
+    pub added_at: f64,
+}
+
+/// Checks the note list: unique negative IDs, place IDs as games, and text of 1 to
+/// `MAX_NOTE_CHARS` characters.
+fn validate_notes(notes: &[Note]) -> Result<(), String> {
+    if notes.len() > MAX_NOTES {
+        return Err(format!(
+            "There are more than {MAX_NOTES} notes. Can you delete some?"
+        ));
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    if notes.iter().all(|note| {
+        note.id < 0
+            && ids.insert(note.id)
+            && note.game.as_deref().is_none_or(is_place_id)
+            && !note.text.trim().is_empty()
+            && note.text.chars().count() <= MAX_NOTE_CHARS
+            && note.tag_ids.len() <= MAX_TAGS
+            && note.added_at.is_finite()
+            && note.added_at >= 0.0
+    }) {
+        Ok(())
+    } else {
+        Err("A saved note isn't valid. Can you edit it again?".into())
+    }
+}
+
 /// Accepts non-empty IDs of ASCII letters, digits, `_`, and `-`.
 fn validate_widget_id(id: &str) -> Result<(), String> {
     if id.is_empty()
@@ -368,15 +445,21 @@ pub struct StoredAccount {
     /// Per-widget data for this account, keyed by widget ID.
     #[serde(default)]
     pub widget_data: BTreeMap<String, Value>,
-    /// Place this account joins instead of the default place.
+    /// Where this account joins instead of the default destination, while no game is the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place_id: Option<String>,
+    /// Where this account joins instead of the default destination, by the default game's place ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub game_places: BTreeMap<String, String>,
     /// Place of the last manual join.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_place_id: Option<String>,
-    /// Shown on the dashboard.
+    /// Shown on the dashboard while no game is the default destination.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    /// Place IDs of the games the account is pinned in.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pinned_games: BTreeSet<String>,
     /// Unknown fields, kept when saving.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -411,6 +494,14 @@ impl StoredAccount {
             return Err("A saved account has an invalid place ID. Can you set it again?".into());
         }
         if self
+            .game_places
+            .iter()
+            .any(|(game, target)| !is_place_id(game) || !is_join_target(target))
+            || !self.pinned_games.iter().all(|game| is_place_id(game))
+        {
+            return Err("A saved account has an invalid game. Can you set its place again?".into());
+        }
+        if self
             .last_place_id
             .as_deref()
             .is_some_and(|id| !is_place_id(id))
@@ -430,6 +521,14 @@ impl StoredAccount {
             );
         }
         Ok(())
+    }
+
+    /// Where the account joins instead of the default destination, for the current game.
+    pub fn destination(&self, game: Option<&str>) -> Option<&str> {
+        match game {
+            Some(game) => self.game_places.get(game).map(String::as_str),
+            None => self.place_id.as_deref(),
+        }
     }
 
     /// Removes unknown fields that look like secrets, such as the cookies older versions saved
@@ -477,7 +576,9 @@ pub struct AccountDto {
     pub play_count: u64,
     pub place_id: Option<String>,
     pub last_place_id: Option<String>,
+    pub game_places: BTreeMap<String, String>,
     pub pinned: bool,
+    pub pinned_games: BTreeSet<String>,
 }
 
 impl From<&StoredAccount> for AccountDto {
@@ -494,7 +595,9 @@ impl From<&StoredAccount> for AccountDto {
             play_count: account.play_count,
             place_id: account.place_id.clone(),
             last_place_id: account.last_place_id.clone(),
+            game_places: account.game_places.clone(),
             pinned: account.pinned,
+            pinned_games: account.pinned_games.clone(),
         }
     }
 }
@@ -591,6 +694,7 @@ mod tests {
         let group = |id: &str, name: &str, members: &[u64]| AccountGroup {
             id: id.into(),
             name: name.into(),
+            game: None,
             account_ids: members.to_vec(),
             pinned: false,
             place_id: None,
@@ -723,6 +827,60 @@ mod tests {
     }
 
     #[test]
+    fn notes_need_negative_ids_text_and_a_game() {
+        let note = Note {
+            id: -1,
+            game: Some("1818".into()),
+            text: "Raid at 8".into(),
+            pinned: true,
+            tag_ids: Vec::new(),
+            added_at: 1.0,
+        };
+        let check = |notes: Vec<Note>| {
+            Settings {
+                notes,
+                ..Settings::default()
+            }
+            .validate()
+        };
+        assert!(check(vec![note.clone()]).is_ok());
+        assert!(check(vec![note.clone(), note.clone()]).is_err());
+        for bad in [
+            Note {
+                id: 1,
+                ..note.clone()
+            },
+            Note {
+                text: " ".into(),
+                ..note.clone()
+            },
+            Note {
+                text: "x".repeat(MAX_NOTE_CHARS + 1),
+                ..note.clone()
+            },
+            Note {
+                game: Some("@156".into()),
+                ..note.clone()
+            },
+        ] {
+            assert!(check(vec![bad]).is_err());
+        }
+    }
+
+    #[test]
+    fn account_orders_are_keyed_by_game() {
+        let check = |game: &str| {
+            Settings {
+                account_orders: [(game.to_string(), vec![5, -1])].into(),
+                ..Settings::default()
+            }
+            .validate()
+            .is_ok()
+        };
+        assert!(check("") && check("1818") && !check("@156"));
+    }
+
+    #[test]
     fn game_notes_need_place_ids_and_a_length_limit() {
         let mut account: StoredAccount = serde_json::from_value(serde_json::json!({
             "id": 1, "name": "builderman", "display_name": "Builderman", "avatar_url": null, "added_at": 1.0
@@ -750,6 +908,7 @@ mod tests {
             avatar_url: None,
             notes: String::new(),
             game_notes: Default::default(),
+            game_places: Default::default(),
             added_at: 1.0,
             last_played_at: None,
             play_count: 0,
@@ -757,6 +916,7 @@ mod tests {
             place_id: None,
             last_place_id: None,
             pinned: false,
+            pinned_games: Default::default(),
             extra: Map::new(),
         };
         let json = serde_json::to_string(&AccountDto::from(&account)).unwrap();

@@ -186,6 +186,36 @@ impl Storage {
         write_atomic(&self.root.join("theme.css"), css.as_bytes())
     }
 
+    /// Gives pins, account destinations, and groups saved before they were per game to the current
+    /// game, once. Without a current game, they stay where they show when no game is set. Accounts
+    /// keep their general values too.
+    pub fn move_to_games(&self) -> Result<(), StorageError> {
+        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let mut settings = self.load_settings_unlocked()?;
+        if settings.per_game {
+            return Ok(());
+        }
+        if let Some(game) = settings.current_game().map(str::to_owned) {
+            let mut accounts = self.load_accounts_unlocked()?;
+            for account in &mut accounts {
+                if account.pinned {
+                    account.pinned_games.insert(game.clone());
+                }
+                if let Some(target) = account.place_id.clone() {
+                    account.game_places.entry(game.clone()).or_insert(target);
+                }
+            }
+            if !accounts.is_empty() {
+                write_json_atomic(&self.root.join("accounts.json"), &accounts)?;
+            }
+            for group in &mut settings.groups {
+                group.game.get_or_insert_with(|| game.clone());
+            }
+        }
+        settings.per_game = true;
+        write_json_atomic(&self.root.join("settings.json"), &settings)
+    }
+
     /// Loads settings without taking the lock. Callers must hold it.
     fn load_settings_unlocked(&self) -> Result<Settings, StorageError> {
         let path = self.root.join("settings.json");
@@ -349,6 +379,7 @@ mod tests {
             avatar_url: None,
             notes: String::new(),
             game_notes: Default::default(),
+            game_places: Default::default(),
             added_at: 1.0,
             last_played_at: None,
             play_count: 0,
@@ -356,6 +387,7 @@ mod tests {
             place_id: None,
             last_place_id: None,
             pinned: false,
+            pinned_games: Default::default(),
             extra: Map::new(),
         }
     }
@@ -457,6 +489,55 @@ mod tests {
         let settings = store.load_settings().unwrap();
         assert_eq!(settings.widget_settings.len(), 4);
         assert_eq!(settings.disabled_widgets.len(), 4);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn existing_pins_destinations_and_groups_move_to_the_current_game_once() {
+        let root = test_root("per-game");
+        let store = Storage::new(root.clone());
+        let mut pinned = account();
+        pinned.pinned = true;
+        pinned.place_id = Some("@156".into());
+        let other = StoredAccount {
+            id: pinned.id + 1,
+            ..account()
+        };
+        store.save_accounts(&[pinned, other]).unwrap();
+        let group = |id: &str| -> crate::models::AccountGroup {
+            serde_json::from_value(serde_json::json!({ "id": id, "name": id })).unwrap()
+        };
+        store
+            .update_settings(|settings| {
+                settings.place_id = "1818".into();
+                settings.groups = vec![group("old")];
+                Ok(())
+            })
+            .unwrap();
+        store.move_to_games().unwrap();
+        let accounts = store.load_accounts().unwrap();
+        assert!(accounts[0].pinned_games.contains("1818"));
+        assert_eq!(accounts[0].destination(Some("1818")), Some("@156"));
+        assert_eq!(accounts[0].destination(Some("606849621")), None);
+        assert_eq!(accounts[0].destination(None), Some("@156"));
+        assert!(accounts[1].pinned_games.is_empty());
+
+        store
+            .update_settings(|settings| {
+                assert_eq!(settings.groups[0].game.as_deref(), Some("1818"));
+                settings.place_id = "606849621".into();
+                settings.groups.push(group("general"));
+                Ok(())
+            })
+            .unwrap();
+        store.move_to_games().unwrap();
+        let settings = store.load_settings().unwrap();
+        assert_eq!(settings.groups[1].game, None);
+        assert!(
+            !store.load_accounts().unwrap()[0]
+                .pinned_games
+                .contains("606849621")
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,4 +1,4 @@
-import type { Account, AccountTag, Settings, SortOrder } from "./types";
+import type { Account, AccountTag, Note, Settings, SortOrder } from "./types";
 
 export const accountName = (account: Account) => account.displayName || account.name;
 
@@ -132,7 +132,8 @@ export const opaqueSquare = (data: ArrayLike<number>, width: number, height: num
 };
 
 /** The default destination's place ID when it's a game, or undefined when it's unset or follows a
- * player. Notes and tags shown on accounts belong to this game. */
+ * player. Everything arranged on Accounts belongs to this game: pins, groups, notes, tags, order, and
+ * account destinations. */
 export const currentGame = (placeId: string): string | undefined => placeId && targetUserId(placeId) === undefined ? placeId : undefined;
 
 /** An account's note for `game`, or its general note without one. */
@@ -146,6 +147,36 @@ export const setTagMember = (tag: AccountTag, accountId: number, on: boolean, ga
   const ids = tagMembers(tag, game).filter((id) => id !== accountId);
   const next = on ? [...ids, accountId] : ids;
   return game ? { ...tag, games: { ...tag.games, [game]: next } } : { ...tag, accountIds: next };
+};
+
+/** The groups or notes that belong to `game`, or to no game without one. */
+export const inGame = <T extends { game?: string | null }>(items: T[], game?: string): T[] => items.filter((item) => (item.game ?? undefined) === game);
+
+/** Sorts by a manual order. IDs missing from it go last, as they were. */
+const inOrder = <T extends { id: number }>(items: T[], order: number[] = []): T[] => {
+  const positions = new Map(order.map((id, index) => [id, index]));
+  const position = ({ id }: T) => positions.get(id) ?? order.length;
+  return [...items].sort((a, b) => position(a) - position(b));
+};
+
+/** The accounts with the pins, destinations, and manual order they have in the current game. */
+export const accountsForGame = (accounts: Account[], settings: Settings): Account[] => {
+  const game = currentGame(settings.placeId);
+  return inOrder(accounts, settings.accountOrders[game ?? ""])
+    .map((account) => game ? { ...account, pinned: account.pinnedGames?.includes(game) ?? false, placeId: account.gamePlaces?.[game] } : account);
+};
+
+/** Whether a list entry is a text note rather than an account. */
+export const isNote = ({ id }: { id: number }) => id < 0;
+
+/** A note as a list entry, so it sorts, orders, and searches like an account. Its name is its first line. */
+export const noteEntry = ({ id, text, pinned, addedAt }: Note): Account =>
+  ({ id, name: text.split("\n", 1)[0].slice(0, 60), displayName: "", notes: text, addedAt, presence: "offline", pinned });
+
+/** The current game's accounts and text notes, in its manual order. `accounts` come from `accountsForGame`. */
+export const listEntries = (accounts: Account[], settings: Settings): Account[] => {
+  const game = currentGame(settings.placeId);
+  return inOrder([...accounts, ...inGame(settings.notes, game).map(noteEntry)], settings.accountOrders[game ?? ""]);
 };
 
 /** The settings on disk as last known, the changes waiting to be saved in order, and how many saves have ended. */

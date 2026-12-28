@@ -128,6 +128,10 @@ pub struct SettingsDto {
     groups: Vec<crate::models::AccountGroup>,
     #[serde(default)]
     tags: Vec<crate::models::AccountTag>,
+    #[serde(default)]
+    notes: Vec<crate::models::Note>,
+    #[serde(default)]
+    account_orders: BTreeMap<String, Vec<i64>>,
 }
 
 impl From<&Settings> for SettingsDto {
@@ -154,6 +158,8 @@ impl From<&Settings> for SettingsDto {
             widgets_open_installed: settings.widgets_open_installed,
             groups: settings.groups.clone(),
             tags: settings.tags.clone(),
+            notes: settings.notes.clone(),
+            account_orders: settings.account_orders.clone(),
         }
     }
 }
@@ -184,6 +190,8 @@ impl SettingsDto {
         stored.widgets_open_installed = self.widgets_open_installed;
         stored.groups = self.groups;
         stored.tags = self.tags;
+        stored.notes = self.notes;
+        stored.account_orders = self.account_orders;
         stored
             .recent_places
             .truncate(crate::models::RECENT_PLACES_LIMIT);
@@ -863,13 +871,26 @@ pub async fn get_online_friends(
     result.map_err(command_error)
 }
 
-/// Sets or clears the place a single account joins instead of the default place.
+/// Rejects a game that isn't a place ID.
+fn validate_game(game: Option<&str>) -> Result<(), String> {
+    match game {
+        Some(game) if !crate::models::is_place_id(game) => {
+            Err("The game isn't valid. Can you set the destination again?".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Sets or clears where a single account joins instead of the default destination, while the game
+/// with place ID `game` is the default, or while no game is.
 #[tauri::command]
 pub async fn set_account_place(
     account_id: u64,
     place_id: Option<String>,
+    game: Option<String>,
     runtime: State<'_, Runtime>,
 ) -> Result<(), String> {
+    validate_game(game.as_deref())?;
     let place_id = match place_id.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(input) => Some(
@@ -889,7 +910,15 @@ pub async fn set_account_place(
                         "The account wasn't found. Can you refresh the list?".into(),
                     )
                 })?;
-            account.place_id = place_id.clone();
+            match (game, place_id.clone()) {
+                (None, place_id) => account.place_id = place_id,
+                (Some(game), Some(place_id)) => {
+                    account.game_places.insert(game, place_id);
+                }
+                (Some(game), None) => {
+                    account.game_places.remove(&game);
+                }
+            }
             Ok(())
         })
         .map_err(command_error)?;
@@ -911,12 +940,7 @@ pub fn update_account_notes(
     if notes.chars().count() > crate::models::MAX_NOTE_CHARS {
         return Err("The note is too long. Can you shorten it?".into());
     }
-    if place_id
-        .as_deref()
-        .is_some_and(|id| !crate::models::is_place_id(id))
-    {
-        return Err("The game isn't valid. Can you set the destination again?".into());
-    }
+    validate_game(place_id.as_deref())?;
     runtime
         .storage
         .update_accounts(|accounts| {
@@ -994,47 +1018,16 @@ pub fn remove_account(account_id: u64, runtime: State<'_, Runtime>) -> Result<()
     Ok(())
 }
 
-/// Saves a manual account order. `account_ids` must list every account once.
-#[tauri::command]
-pub fn reorder_accounts(account_ids: Vec<u64>, runtime: State<'_, Runtime>) -> Result<(), String> {
-    runtime
-        .storage
-        .update_accounts(|accounts| {
-            if account_ids.len() != accounts.len() {
-                return Err(StorageError::Invalid(
-                    "The account order is incomplete. Can you refresh the list?".into(),
-                ));
-            }
-            let mut by_id: BTreeMap<_, _> = accounts
-                .drain(..)
-                .map(|account| (account.id, account))
-                .collect();
-            for id in &account_ids {
-                let account = by_id.remove(id).ok_or_else(|| {
-                    StorageError::Invalid(
-                        "The account order contains an unknown account. Can you refresh the list?"
-                            .into(),
-                    )
-                })?;
-                accounts.push(account);
-            }
-            if !by_id.is_empty() {
-                return Err(StorageError::Invalid(
-                    "The account order is incomplete. Can you refresh the list?".into(),
-                ));
-            }
-            Ok(())
-        })
-        .map_err(command_error)
-}
-
-/// Pins an account to the dashboard, or unpins it.
+/// Pins an account to the dashboard, or unpins it, while the game with place ID `game` is the
+/// default destination, or while no game is.
 #[tauri::command]
 pub fn set_account_pinned(
     account_id: u64,
     pinned: bool,
+    game: Option<String>,
     runtime: State<'_, Runtime>,
 ) -> Result<(), String> {
+    validate_game(game.as_deref())?;
     runtime
         .storage
         .update_accounts(|accounts| {
@@ -1046,7 +1039,15 @@ pub fn set_account_pinned(
                         "The account wasn't found. Can you refresh the list?".into(),
                     )
                 })?;
-            account.pinned = pinned;
+            match game {
+                None => account.pinned = pinned,
+                Some(game) if pinned => {
+                    account.pinned_games.insert(game);
+                }
+                Some(game) => {
+                    account.pinned_games.remove(&game);
+                }
+            }
             Ok(())
         })
         .map_err(command_error)
@@ -1256,8 +1257,10 @@ pub async fn begin_roblox_login(
             play_count: 0,
             widget_data: BTreeMap::new(),
             place_id: None,
+            game_places: Default::default(),
             last_place_id: None,
             pinned: false,
+            pinned_games: Default::default(),
             extra: serde_json::Map::new(),
         };
         accounts.push(account.clone());
@@ -2343,7 +2346,7 @@ pub(crate) async fn join_account_ids(
             expired.push(account.display_name.clone());
             continue;
         }
-        let target = match place_id.or(account.place_id.as_deref()) {
+        let target = match place_id.or(account.destination(settings.current_game())) {
             Some(place_id) => crate::roblox::parse_join_target(place_id).map_err(command_error)?,
             None => default_place.clone().ok_or_else(|| {
                 "No place is set to join. Can you set one on the Accounts page?".to_string()

@@ -19,13 +19,18 @@ export interface Account {
   /** The game name, or `Studio - <place>` in Roblox Studio. */
   gameName?: string;
   gamePlaceId?: number;
-  /** A place ID, or `@` and a user ID to follow a player. */
+  /** Where the account joins instead of the default destination, for the current game: a place ID,
+   * or `@` and a user ID to follow a player. */
   placeId?: string;
+  /** `placeId` for each game, by the game's place ID. */
+  gamePlaces?: Record<string, string>;
   lastPlaceId?: string;
   /** Roblox no longer accepts the saved session, or none is stored. */
   sessionExpired?: boolean;
-  /** Shown on the dashboard. */
+  /** Shown on the dashboard, for the current game. */
   pinned?: boolean;
+  /** Place IDs of the games the account is pinned in. */
+  pinnedGames?: string[];
 }
 
 
@@ -94,6 +99,23 @@ export interface Settings {
   groups: AccountGroup[];
   /** Colored labels shown on accounts. */
   tags: AccountTag[];
+  /** Text notes listed with the accounts. */
+  notes: Note[];
+  /** Manual orders of accounts and notes, by the game's place ID, or an empty key for no game. */
+  accountOrders: Record<string, number[]>;
+}
+
+/** A text note listed with the accounts. It can be pinned, tagged, and ordered, and never joins. */
+export interface Note {
+  /** Negative, so an order can hold notes and accounts together. */
+  id: number;
+  /** Place ID of the game the note belongs to. Unset, it shows when no game is the default destination. */
+  game?: string;
+  text: string;
+  pinned: boolean;
+  tagIds: string[];
+  /** Unix time, in seconds. */
+  addedAt: number;
 }
 
 export type TagColor = "gray" | "red" | "orange" | "yellow" | "green" | "blue";
@@ -113,6 +135,8 @@ export interface AccountTag {
  * its accounts. `accountIds` may name removed accounts, which are left out when shown. */
 export interface AccountGroup {
   id: string;
+  /** Place ID of the game the group belongs to. Unset, it shows when no game is the default destination. */
+  game?: string;
   name: string;
   accountIds: number[];
   pinned: boolean;

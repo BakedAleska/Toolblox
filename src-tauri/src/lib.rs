@@ -185,6 +185,9 @@ pub fn run() {
                     log::error!("Recording the Toolblox version failed: {error}");
                     false
                 });
+            if let Err(error) = storage.move_to_games() {
+                log::error!("Moving pins, destinations, and groups to their game failed: {error}");
+            }
             let credentials = Arc::new(credentials::OsCredentialStore);
             let client = reqwest::Client::builder()
                 .https_only(true)
@@ -340,7 +343,6 @@ pub fn run() {
             app_commands::remove_account,
             app_commands::join_accounts,
             app_commands::cancel_join,
-            app_commands::reorder_accounts,
             app_commands::save_settings,
             app_commands::install_widget,
             app_commands::set_widget_enabled,

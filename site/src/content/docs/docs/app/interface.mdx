@@ -467,8 +467,9 @@ uses `state`, `refresh`, `notify`, `confirm`, `join`, `askPlace`, and `patchSett
    there are recent places, a chevron button opens a `DropdownMenu` anchored to the whole field
    (`anchor={placeField}`, `align="start"`, `className="min-w-0"`) listing name and ID. Each item's remove button, or Delete or Backspace on the highlighted item,
    calls `bridge.forgetRecentPlace`.
-3. A search field that filters on username, display name, and notes.
-4. **Add**, which calls `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says
+3. A search field that filters accounts and text notes on names, text, and tags.
+4. **Add a note**, which opens an empty `NoteCard` at the top of the list.
+5. **Add**, which calls `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says
    "Roblox sign-in window open." while it's running.
 
 **Selection bar**: double-clicking a row selects it, and while any row is selected a click toggles a
@@ -482,8 +483,7 @@ by `lastPlayedAt`, falling back to `addedAt`. Each row is a `Panel` with:
 
 - A grip handle when the sort order is `manual` and there's no search query. Dragging uses pointer
   capture and `document.elementFromPoint` to find the target row (`data-account-id`), then calls
-  `bridge.reorderAccounts` with the new ID order. The new order shows immediately as
-  `pendingOrder` until the refresh completes.
+  `patchSettings` with the new ID order for the current game in `accountOrders`.
 - A `Checkbox` while any row is selected, labelled "Select `name`".
 - An `Avatar` when `showAvatars` is on (32 px in compact mode, 40 px otherwise).
 - The display name, `@username` when different, a place override `Badge` with a `MapPin`, and a
@@ -496,6 +496,11 @@ by `lastPlayedAt`, falling back to `addedAt`. Each row is a `Panel` with:
   order only), **Set place…** / **Change place…** (PlaceDialog, saved with
   `bridge.setAccountPlace`), **Use default place** when an override exists, and **Remove**, which
   confirms and calls `bridge.removeAccount`.
+
+Text notes are `NoteCard` rows from
+[`src/screens/Notes.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Notes.tsx)
+in the same list, with tags, a pin, and a menu, but no checkbox or **Join** button. Pins, groups,
+notes, tags, destinations, and the manual order belong to the default destination's game.
 
 Empty states cover no accounts ("Accounts sign in through the official Roblox page. Passwords
 never reach Toolblox.") and no search results. The underlying commands are covered

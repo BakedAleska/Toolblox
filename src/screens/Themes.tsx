@@ -16,7 +16,7 @@ const SAVE_DELAY = 400;
 const colorProperties = colorGroups.flatMap(({ tokens }) => tokens.map(([token]) => `--${token}`));
 
 /** Theme file import and export buttons for the page header. */
-export function ThemeFileTools({ notify, confirm, themes }: Pick<ScreenProps, "notify" | "confirm"> & { themes: ThemeStore }) {
+export function ThemeFileTools({ notify, done, confirm, themes }: Pick<ScreenProps, "notify" | "done" | "confirm"> & { themes: ThemeStore }) {
   const { css, save } = themes;
   const [busy, setBusy] = useState<"import" | "export">();
   const importInput = useRef<HTMLInputElement>(null);
@@ -29,7 +29,7 @@ export function ThemeFileTools({ notify, confirm, themes }: Pick<ScreenProps, "n
     const contents = await file.text();
     const run = async () => {
       setBusy("import");
-      try { await save(contents); notify("Theme imported."); }
+      try { await save(contents); done("Theme imported."); }
       catch (error) { notify(String(error)); }
       finally { setBusy(undefined); }
     };
@@ -51,8 +51,8 @@ export function ThemeFileTools({ notify, confirm, themes }: Pick<ScreenProps, "n
 }
 
 export function ThemesTab({ state, patchSettings, themes }: ScreenProps & { themes: ThemeStore }) {
-  const { css, save } = themes;
-  const editCss = (edit: (css: string) => string) => void save(edit(css), SAVE_DELAY);
+  const { css, edit } = themes;
+  const editCss = (change: (css: string) => string) => void edit(change, SAVE_DELAY);
 
   return <>
     {state.safeMode && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">

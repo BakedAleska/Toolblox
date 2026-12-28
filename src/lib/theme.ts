@@ -208,9 +208,11 @@ export const alphaOf = (color: string) => channels(color)[3];
  * with `getComputedStyle`. */
 export function useCustomTheme(ready: boolean, active: boolean, notify: (message: string) => void) {
   const [css, setCss] = useState("");
+  /** The newest CSS, which edits build on so one from an earlier render keeps later changes. */
+  const latest = useRef("");
   const enabled = useRef(active);
   const pending = useRef<{ timer: number; css: string }>(undefined);
-  const show = (next: string) => { applyThemeCss(enabled.current ? next : ""); setCss(next); };
+  const show = (next: string) => { applyThemeCss(enabled.current ? next : ""); latest.current = next; setCss(next); };
   const reload = () => bridge.getTheme().then(show, (error) => notify(`The theme couldn't be loaded. Does importing it again in Settings help? (${String(error)})`));
   useEffect(() => { if (ready) void reload(); }, [ready]);
   useEffect(() => { enabled.current = active; applyThemeCss(active ? css : ""); }, [active]);
@@ -232,8 +234,10 @@ export function useCustomTheme(ready: boolean, active: boolean, notify: (message
     await bridge.saveTheme(next);
     show(next);
   };
+  /** Saves a change to the newest CSS. */
+  const edit = (change: (css: string) => string, delay = 0) => save(change(latest.current), delay);
   const exportTheme = async () => { await flush(); return bridge.exportTheme(); };
-  return { css, save, exportTheme };
+  return { css, save, edit, exportTheme };
 }
 
 export type ThemeStore = ReturnType<typeof useCustomTheme>;

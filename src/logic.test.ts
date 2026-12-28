@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, currentGame, failureReport, noteFor, setTagMember, tagMembers, filterLog, opaqueSquare, logWidgets, matchAccount, newestFirst, parseJoinTarget, parsePlaceId, relativeTime, targetUserId, sortAccounts, stepSidebarWidth } from "./logic";
-import type { Account, AccountTag } from "./types";
+import { SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, currentGame, failureReport, noteFor, setTagMember, settingsLoaded, settingsSaveEnded, shownSettings, tagMembers, filterLog, opaqueSquare, logWidgets, matchAccount, newestFirst, parseJoinTarget, parsePlaceId, relativeTime, targetUserId, sortAccounts, stepSidebarWidth } from "./logic";
+import type { SettingsSync } from "./logic";
+import type { Account, AccountTag, Settings } from "./types";
 
 const account = (id: number, name: string, addedAt: number, lastPlayedAt?: number): Account => ({
   id,
@@ -177,5 +178,39 @@ describe("game notes and tags", () => {
     expect(tagMembers(setTagMember(tag, 2, true, "9"), "9")).toEqual([2]);
     expect(tagMembers(setTagMember(tag, 1, false), "9")).toEqual([2]);
     expect(tagMembers(setTagMember(tag, 1, false))).toEqual([]);
+  });
+});
+
+describe("settings saves and loads", () => {
+  const disk = { compactMode: false, showAvatars: false, placeId: "1" } as Settings;
+  const idle: SettingsSync = { saved: disk, pending: [], ended: 0 };
+  const change = (sync: SettingsSync, value: Partial<Settings>): SettingsSync => ({ ...sync, pending: [...sync.pending, value] });
+
+  it("takes a load's settings when no save ran since it started", () => {
+    expect(shownSettings(settingsLoaded({ pending: [], ended: 0 }, disk, 0))).toEqual(disk);
+    expect(shownSettings(settingsLoaded(idle, { ...disk, placeId: "2" }, 0)).placeId).toBe("2");
+  });
+  it("keeps a change when a load from before it lands during or after its save", () => {
+    const saving = change(idle, { compactMode: true });
+    expect(shownSettings(settingsLoaded(saving, disk, 0)).compactMode).toBe(true);
+    expect(shownSettings(settingsLoaded(settingsSaveEnded(saving, true), disk, 0)).compactMode).toBe(true);
+  });
+  it("takes settings changed elsewhere from the first load that starts after the save", () => {
+    const saved = settingsSaveEnded(change(idle, { compactMode: true }), true);
+    const later = { ...disk, compactMode: true, groups: [] };
+    expect(shownSettings(settingsLoaded(saved, later, 0)).groups).toBeUndefined();
+    expect(shownSettings(settingsLoaded(saved, later, saved.ended))).toEqual(later);
+  });
+  it("keeps both of two quick changes", () => {
+    let sync = change(change(idle, { compactMode: true }), { showAvatars: true });
+    expect(shownSettings(sync)).toMatchObject({ compactMode: true, showAvatars: true });
+    sync = settingsSaveEnded(sync, true);
+    expect(sync.saved).toMatchObject({ compactMode: true, showAvatars: false });
+    expect(settingsSaveEnded(sync, true)).toEqual({ saved: { ...disk, compactMode: true, showAvatars: true }, pending: [], ended: 2 });
+  });
+  it("drops a failed change without losing the one queued after it", () => {
+    const failed = settingsSaveEnded(change(change(idle, { compactMode: true }), { showAvatars: true }), false);
+    expect(shownSettings(failed)).toMatchObject({ compactMode: false, showAvatars: true });
+    expect(settingsSaveEnded(failed, true).saved).toEqual({ ...disk, showAvatars: true });
   });
 });

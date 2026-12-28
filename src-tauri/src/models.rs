@@ -56,7 +56,7 @@ pub struct Settings {
     pub disabled_widgets: Vec<String>,
     /// Per-widget settings, keyed by widget ID.
     pub widget_settings: BTreeMap<String, Value>,
-    /// Allow several Roblox clients at once (Windows only).
+    /// Allow several Roblox clients at once.
     pub multi_instance: bool,
     pub auto_rejoin: bool,
     /// Launch Toolblox at login.
@@ -143,8 +143,8 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Checks the place IDs, recent places, widget IDs, and core limit. Returns a
-    /// user-facing message on failure.
+    /// Checks the place IDs, recent places, groups, tags, and widget IDs. Returns a user-facing
+    /// message on failure.
     pub fn validate(&self) -> Result<(), String> {
         if !self.place_id.is_empty() && !is_join_target(&self.place_id) {
             return Err("The saved place ID isn't valid. Can you enter it again?".into());

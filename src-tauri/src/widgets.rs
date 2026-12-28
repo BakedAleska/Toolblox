@@ -338,6 +338,19 @@ impl Catalogue {
     }
 }
 
+/// Checks a package's size and SHA-256 against the catalogue. Returns its SHA-256.
+pub fn verify_archive(archive: &[u8], expected_sha256: &str) -> Result<String, String> {
+    validate_sha256(expected_sha256)?;
+    if archive.len() > MAX_ARCHIVE_BYTES {
+        return Err("The widget package is larger than 20 MB.".into());
+    }
+    let actual_sha256 = hex::encode(Sha256::digest(archive));
+    if !actual_sha256.eq_ignore_ascii_case(expected_sha256) {
+        return Err("The widget package checksum doesn't match the catalogue.".into());
+    }
+    Ok(actual_sha256)
+}
+
 /// Installs a widget package, replacing any installed version only after every check passes.
 ///
 /// Checks the size and SHA-256, extracts into a staging folder with path, count, size, and
@@ -352,14 +365,7 @@ pub fn install_archive(
     widgets_root: &Path,
 ) -> Result<InstalledWidget, String> {
     validate_widget_id(expected_id)?;
-    validate_sha256(expected_sha256)?;
-    if archive.len() > MAX_ARCHIVE_BYTES {
-        return Err("The widget package is larger than 20 MB.".into());
-    }
-    let actual_sha256 = hex::encode(Sha256::digest(archive));
-    if !actual_sha256.eq_ignore_ascii_case(expected_sha256) {
-        return Err("The widget package checksum doesn't match the catalogue.".into());
-    }
+    let actual_sha256 = verify_archive(archive, expected_sha256)?;
 
     fs::create_dir_all(widgets_root)
         .map_err(|_| "Couldn't create the widget directory. Is it writable?".to_string())?;
@@ -561,6 +567,24 @@ pub fn local_catalogue(roots: &[&Path]) -> Result<Catalogue, String> {
         generated_at: 0,
         entries,
     })
+}
+
+/// Builds the local catalogue, or returns `None` when no widget folder changed since the last
+/// successful build. `last` keeps that build's fingerprint between calls. Packaging every widget
+/// takes over a second in an unoptimized build. Development builds only.
+#[cfg(debug_assertions)]
+pub fn changed_local_catalogue(
+    roots: &[&Path],
+    last: &mut Option<Vec<u64>>,
+) -> Result<Option<Catalogue>, String> {
+    let current: Vec<_> = roots.iter().map(|root| folder_fingerprint(root)).collect();
+    if last.as_ref() == Some(&current) {
+        return Ok(None);
+    }
+    *last = None;
+    let catalogue = local_catalogue(roots)?;
+    *last = Some(current);
+    Ok(Some(catalogue))
 }
 
 /// A `data:` URL for an image inside a widget folder, or `None` when the path leaves the folder,
@@ -1230,6 +1254,33 @@ mod tests {
                 .entries
                 .is_empty()
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn local_catalogue_rebuilds_for_new_edited_and_invalid_widgets() {
+        let root = tempdir().unwrap();
+        let roots = [root.path()];
+        let mut last = None;
+        let empty = changed_local_catalogue(&roots, &mut last).unwrap();
+        assert!(empty.unwrap().entries.is_empty());
+
+        add_example_widget(root.path()).unwrap();
+        let added = changed_local_catalogue(&roots, &mut last).unwrap().unwrap();
+        assert_eq!(added.entries.len(), 1);
+        assert!(
+            changed_local_catalogue(&roots, &mut last)
+                .unwrap()
+                .is_none()
+        );
+
+        fs::write(root.path().join("hello_world/main.js"), "edited").unwrap();
+        let edited = changed_local_catalogue(&roots, &mut last).unwrap().unwrap();
+        assert_ne!(edited.entries[0].sha256, added.entries[0].sha256);
+
+        fs::write(root.path().join("hello_world/widget.json"), "{").unwrap();
+        assert!(changed_local_catalogue(&roots, &mut last).is_err());
+        assert!(changed_local_catalogue(&roots, &mut last).is_err());
     }
 
     #[cfg(debug_assertions)]

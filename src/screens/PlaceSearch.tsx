@@ -81,8 +81,8 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
       rest.done(forAccount ? `Next join for ${accountName(forAccount)}: ${name}.` : `Next join: ${name}.`);
     }
     else if (forGroup) {
-      void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: target } : group));
-      rest.done(`Destination saved for ${forGroup.name}.`);
+      void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: target } : group))
+        .then((saved) => { if (saved) rest.done(`Destination saved for ${forGroup.name}.`); });
     }
     else if (forAccount) void bridge.setAccountPlace(forAccount.id, target).then(() => { rest.done(`Destination saved for ${accountName(forAccount)}.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
     else { destinationPeek.pending = true; void patchSettings("placeId", target); }
@@ -92,13 +92,12 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
   const clearDestination = () => {
     if (joinIds || !current) return;
     if (forGroup) {
-      void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: undefined } : group));
-      rest.done(`${forGroup.name} uses each account's destination.`);
+      void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: undefined } : group))
+        .then((saved) => { if (saved) rest.done(`${forGroup.name} uses each account's destination.`); });
     }
     else if (forAccount) void bridge.setAccountPlace(forAccount.id, null).then(() => { rest.done(`${accountName(forAccount)} uses the default destination.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
     else {
-      void patchSettings("placeId", "");
-      rest.done("No default destination. Accounts show their general notes and tags.");
+      void patchSettings("placeId", "").then((saved) => { if (saved) rest.done("No default destination. Accounts show their general notes and tags."); });
     }
     navigate("/accounts");
   };
@@ -204,12 +203,12 @@ const confirmations: Partial<Record<SocialAction, { verb: string; message: (play
   block: { verb: "Block", message: (player, account) => `Blocks ${player} for ${account} on Roblox, which also removes them as a friend.` },
 };
 
-const done: Record<SocialAction, string> = {
+const socialResults: Record<SocialAction, string> = {
   requestFriend: "Friend request sent", acceptFriend: "Friend request accepted", declineFriend: "Friend request declined", unfriend: "Unfriended",
   follow: "Followed", unfollow: "Unfollowed", block: "Blocked", unblock: "Unblocked",
 };
 
-function PlayerRow({ state, notify, confirm, actor, choose, player }: PlayerProps & { player: PlayerMatch }) {
+function PlayerRow({ state, notify, done, confirm, actor, choose, player }: PlayerProps & { player: PlayerMatch }) {
   const [relationship, setRelationship] = useState<Relationship | "loading" | "failed">();
   const [busy, setBusy] = useState<SocialAction>();
   const target = `@${player.id}`;
@@ -226,7 +225,7 @@ function PlayerRow({ state, notify, confirm, actor, choose, player }: PlayerProp
     const change = () => {
       setBusy(action);
       return bridge.changeRelationship(ready.id, player.id, action)
-        .then(() => { notify(`${done[action]}: ${name}.`); load(); })
+        .then(() => { done(`${socialResults[action]}: ${name}.`); load(); })
         .finally(() => setBusy(undefined));
     };
     const prompt = confirmations[action];

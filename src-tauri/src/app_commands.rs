@@ -158,6 +158,39 @@ impl From<&Settings> for SettingsDto {
     }
 }
 
+impl SettingsDto {
+    /// Writes these settings over `stored` and returns the values they replaced. Widget data,
+    /// disabled widgets, and the places in the recent list aren't replaced.
+    fn apply(self, stored: &mut Settings) -> Self {
+        let previous = Self::from(&*stored);
+        stored.sidebar_pos = self.sidebar_position;
+        stored.theme_mode = self.theme_mode;
+        stored.show_avatars = self.show_avatars;
+        stored.compact_mode = self.compact_mode;
+        stored.sort_order = self.sort_order;
+        stored.place_id = self.place_id;
+        stored.multi_instance = self.multi_instance;
+        stored.auto_rejoin = self.auto_rejoin;
+        stored.open_on_launch = self.open_on_launch;
+        stored.run_in_background = self.run_in_background;
+        stored.ask_destination = self.ask_destination;
+        stored.minimize_on_join = self.minimize_on_join;
+        stored.notify_on_drop = self.notify_on_drop;
+        stored.always_on_top = self.always_on_top;
+        stored.show_animations = self.show_animations;
+        stored.ignore_reduced_motion = self.ignore_reduced_motion;
+        stored.reduce_toasts = self.reduce_toasts;
+        stored.friends_source = self.friends_source;
+        stored.widgets_open_installed = self.widgets_open_installed;
+        stored.groups = self.groups;
+        stored.tags = self.tags;
+        stored
+            .recent_places
+            .truncate(crate::models::RECENT_PLACES_LIMIT);
+        previous
+    }
+}
+
 /// An account with its presence, as shown in the interface.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -590,7 +623,7 @@ fn claim_catalogue_check(runtime: &Runtime) -> Option<bool> {
 
 /// Returns the full interface state. The first call waits for the catalogue; later calls recheck
 /// it in the background when it's stale and announce `WIDGETS_CHANGED` once it loads.
-/// Development builds without a catalogue URL rebuild it from the working tree on every call.
+/// Development builds without a catalogue URL rebuild it when the working tree changed.
 #[tauri::command]
 pub async fn get_app_state(
     app: AppHandle,
@@ -682,55 +715,31 @@ pub async fn get_app_state(
     })
 }
 
-/// Validates and saves settings, applies always on top, and changes launch at login. The settings
-/// are restored if launch at login can't be changed.
+/// How long saving settings waits for Roblox to confirm a new default place.
+const RECENT_PLACE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Validates and saves settings, applies always on top, and changes launch at login. The submitted
+/// settings are restored if launch at login can't be changed. A new default place joins the recent
+/// list when Roblox confirms it within `RECENT_PLACE_TIMEOUT`; the save succeeds either way.
 #[tauri::command]
 pub async fn save_settings(
     app: AppHandle,
-    settings: SettingsDto,
+    mut settings: SettingsDto,
     runtime: State<'_, Runtime>,
 ) -> Result<(), String> {
     use tauri_plugin_autostart::ManagerExt;
 
-    let mut saved = runtime.storage.load_settings().map_err(command_error)?;
-    let previous = saved.clone();
-    saved.sidebar_pos = settings.sidebar_position;
-    saved.theme_mode = settings.theme_mode;
-    saved.show_avatars = settings.show_avatars;
-    saved.compact_mode = settings.compact_mode;
-    saved.sort_order = settings.sort_order;
-    saved.place_id = crate::roblox::parse_join_target(&settings.place_id)
-        .map(|target| target.to_string())
-        .or_else(|error| {
-            if settings.place_id.trim().is_empty() {
-                Ok(String::new())
-            } else {
-                Err(error)
-            }
-        })
-        .map_err(command_error)?;
-    saved.multi_instance = settings.multi_instance;
-    saved.auto_rejoin = settings.auto_rejoin;
-    saved.open_on_launch = settings.open_on_launch;
-    saved.run_in_background = settings.run_in_background;
-    saved.ask_destination = settings.ask_destination;
-    saved.minimize_on_join = settings.minimize_on_join;
-    saved.notify_on_drop = settings.notify_on_drop;
-    saved.always_on_top = settings.always_on_top;
-    saved.show_animations = settings.show_animations;
-    saved.ignore_reduced_motion = settings.ignore_reduced_motion;
-    saved.reduce_toasts = settings.reduce_toasts;
-    saved.friends_source = settings.friends_source;
-    saved.widgets_open_installed = settings.widgets_open_installed;
-    saved.groups = settings.groups;
-    saved.tags = settings.tags;
-    saved
-        .recent_places
-        .truncate(crate::models::RECENT_PLACES_LIMIT);
-    saved.validate()?;
-    runtime
+    if !settings.place_id.trim().is_empty() {
+        settings.place_id = crate::roblox::parse_join_target(&settings.place_id)
+            .map_err(command_error)?
+            .to_string();
+    } else {
+        settings.place_id.clear();
+    }
+    let saved = settings.clone();
+    let previous = runtime
         .storage
-        .save_settings(&saved)
+        .update_settings(|stored| Ok(settings.apply(stored)))
         .map_err(command_error)?;
     if saved.always_on_top != previous.always_on_top
         && let Some(window) = app.get_webview_window(crate::lifecycle::MAIN_WINDOW_LABEL)
@@ -747,13 +756,29 @@ pub async fn save_settings(
     };
     if let Err(error) = result {
         log::warn!("Launch at startup couldn't be changed: {error}");
-        let _ = runtime.storage.save_settings(&previous);
+        let _ = runtime.storage.update_settings(|stored| {
+            previous.apply(stored);
+            Ok(())
+        });
         return Err(
             "The startup setting couldn't be changed. Does the operating system allow startup apps?".into(),
         );
     }
     if !saved.place_id.is_empty() && saved.place_id != previous.place_id {
-        remember_verified_place(&runtime, &saved.place_id).await?;
+        match tokio::time::timeout(
+            RECENT_PLACE_TIMEOUT,
+            remember_verified_place(&runtime, &saved.place_id),
+        )
+        .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                log::warn!("The default place wasn't added to recent places: {error}")
+            }
+            Err(_) => log::warn!(
+                "The default place wasn't added to recent places: Roblox didn't answer in time"
+            ),
+        }
     }
     Ok(())
 }
@@ -1318,8 +1343,12 @@ async fn download_package(entry: &CatalogueEntry, runtime: &Runtime) -> Result<V
     .await
 }
 
-/// Downloads and installs a widget from the verified catalogue.
-async fn install_catalogue_widget(widget_id: &str, runtime: &Runtime) -> Result<(), String> {
+/// Downloads a widget from the verified catalogue and checks its size and checksum, without
+/// changing the installed version.
+async fn download_catalogue_widget(
+    widget_id: &str,
+    runtime: &Runtime,
+) -> Result<(CatalogueEntry, Vec<u8>), String> {
     let entry = catalogue_entry(runtime, widget_id)?;
     if let Some(minimum) = entry
         .min_app_version
@@ -1329,21 +1358,31 @@ async fn install_catalogue_widget(widget_id: &str, runtime: &Runtime) -> Result<
         return Err(crate::widgets::needs_newer_app(&entry.name, minimum));
     }
     let bytes = download_package(&entry, runtime).await?;
+    crate::widgets::verify_archive(&bytes, &entry.sha256)
+        .inspect_err(|error| log_install_failure(&entry, error))?;
+    Ok((entry, bytes))
+}
+
+/// Logs why a catalogue widget wasn't installed.
+fn log_install_failure(entry: &CatalogueEntry, error: &str) {
+    log::warn!(
+        "Widget {} {} wasn't installed: {error}",
+        entry.id,
+        entry.version
+    );
+}
+
+/// Installs a package returned by `download_catalogue_widget`.
+fn install_package(entry: &CatalogueEntry, bytes: &[u8], runtime: &Runtime) -> Result<(), String> {
     crate::widgets::install_archive(
-        &bytes,
+        bytes,
         &entry.id,
         &entry.version,
         &entry.sha256,
         &entry.permissions,
         &runtime.widgets_root,
     )
-    .inspect_err(|error| {
-        log::warn!(
-            "Widget {} {} wasn't installed: {error}",
-            entry.id,
-            entry.version
-        );
-    })?;
+    .inspect_err(|error| log_install_failure(entry, error))?;
     log::info!("Installed widget {} {}", entry.id, entry.version);
     Ok(())
 }
@@ -1354,10 +1393,12 @@ pub async fn install_widget(widget_id: String, runtime: State<'_, Runtime>) -> R
     if find_installed_widget(&runtime, &widget_id).is_ok() {
         return Err("The widget is already installed. Can you update it instead?".into());
     }
-    install_catalogue_widget(&widget_id, &runtime).await
+    let (entry, bytes) = download_catalogue_widget(&widget_id, &runtime).await?;
+    install_package(&entry, &bytes, &runtime)
 }
 
-/// Stops a widget's processes and installs its newer catalogue version.
+/// Downloads a widget's newer catalogue version, then closes its window, stops its processes, and
+/// installs it. A failed download leaves the widget running.
 #[tauri::command]
 pub async fn update_widget(
     app: AppHandle,
@@ -1376,17 +1417,19 @@ pub async fn update_widget(
             "The catalogue doesn't contain a newer widget version. Can you refresh it?".into(),
         );
     }
+    let (entry, bytes) = download_catalogue_widget(&widget_id, &runtime).await?;
     close_popout(&app, &widget_id);
     runtime
         .processes
         .lock()
         .map_err(|_| "The widget process manager is busy. Can you try again?".to_string())?
         .stop_widget(&widget_id);
-    install_catalogue_widget(&widget_id, &runtime).await
+    install_package(&entry, &bytes, &runtime)
 }
 
-/// Stops a widget's processes, removes it, and clears its settings.
-#[tauri::command]
+/// Stops a widget's processes, removes it, and clears its settings. Runs off the main thread,
+/// because stopping a process can take seconds.
+#[tauri::command(async)]
 pub fn uninstall_widget(
     app: AppHandle,
     widget_id: String,
@@ -1400,17 +1443,20 @@ pub fn uninstall_widget(
         .stop_widget(&widget_id);
     crate::widgets::uninstall_widget(&widget_id, &runtime.widgets_root)?;
     log::info!("Uninstalled widget {widget_id}");
-    let mut settings = runtime.storage.load_settings().map_err(command_error)?;
-    settings.disabled_widgets.retain(|id| id != &widget_id);
-    settings.widget_settings.remove(&widget_id);
     runtime
         .storage
-        .save_settings(&settings)
+        .update_settings(|settings| {
+            settings.disabled_widgets.retain(|id| id != &widget_id);
+            settings.widget_settings.remove(&widget_id);
+            Ok(())
+        })
         .map_err(command_error)
 }
 
-/// Turns an installed widget on or off, stopping its processes when turned off.
-#[tauri::command]
+/// Turns an installed widget on or off, stopping its processes when turned off. Runs off the main
+/// thread, because stopping a process can take seconds. The process manager stays locked until the
+/// setting is saved, so overlapping calls finish one at a time.
+#[tauri::command(async)]
 pub fn set_widget_enabled(
     app: AppHandle,
     widget_id: String,
@@ -1420,24 +1466,29 @@ pub fn set_widget_enabled(
     if !runtime.widgets_root.join(&widget_id).is_dir() {
         return Err("The widget isn't installed. Can you refresh the list?".into());
     }
-    let mut settings = runtime.storage.load_settings().map_err(command_error)?;
-    settings.disabled_widgets.retain(|id| id != &widget_id);
     log::info!(
         "{} widget {widget_id}",
         if enabled { "Enabled" } else { "Disabled" }
     );
     if !enabled {
-        settings.disabled_widgets.push(widget_id.clone());
         close_popout(&app, &widget_id);
-        runtime
-            .processes
-            .lock()
-            .map_err(|_| "The widget process manager is busy. Can you try again?".to_string())?
-            .stop_widget(&widget_id);
+    }
+    let mut processes = runtime
+        .processes
+        .lock()
+        .map_err(|_| "The widget process manager is busy. Can you try again?".to_string())?;
+    if !enabled {
+        processes.stop_widget(&widget_id);
     }
     runtime
         .storage
-        .save_settings(&settings)
+        .update_settings(|settings| {
+            settings.disabled_widgets.retain(|id| id != &widget_id);
+            if !enabled {
+                settings.disabled_widgets.push(widget_id);
+            }
+            Ok(())
+        })
         .map_err(command_error)
 }
 
@@ -1468,15 +1519,22 @@ fn module_url(widget_id: &str, module: &str, sha256: &str, version: &str) -> Str
 }
 
 /// Downloads and verifies the signed widget catalogue, recording any error for the interface.
-/// Debug builds without a catalogue URL use an empty catalogue.
+/// Debug builds without a catalogue URL list the widgets in the working tree.
 async fn refresh_catalogue_data(runtime: &Runtime) -> Result<(), String> {
     let Some(url) = option_env!("TOOLBLOX_CATALOGUE_URL") else {
         #[cfg(debug_assertions)]
         {
-            let catalogue = match crate::widgets::local_catalogue(
+            /// Fingerprint of the last local build, locked until its catalogue is stored.
+            static LAST_BUILD: Mutex<Option<Vec<u64>>> = Mutex::new(None);
+            let mut last = LAST_BUILD
+                .lock()
+                .map_err(|_| "The widget catalogue is busy. Can you try again?".to_string())?;
+            let catalogue = match crate::widgets::changed_local_catalogue(
                 &crate::widgets::LOCAL_CATALOGUE.map(std::path::Path::new),
+                &mut last,
             ) {
-                Ok(catalogue) => catalogue,
+                Ok(Some(catalogue)) => catalogue,
+                Ok(None) => return Ok(()),
                 Err(error) => return set_catalogue_error(runtime, &error),
             };
             *runtime
@@ -1725,11 +1783,12 @@ pub fn set_widget_store(
         .map_err(command_error)
 }
 
-/// Restarts Toolblox, optionally without loading any widgets for the next session.
+/// Restarts Toolblox after the usual exit cleanup, optionally without loading any widgets for the
+/// next session.
 #[tauri::command]
 pub fn restart_app(app: AppHandle, safe_mode: bool, runtime: State<'_, Runtime>) {
     crate::set_safe_mode_marker(runtime.storage.root(), safe_mode);
-    app.restart();
+    app.request_restart();
 }
 
 /// The default window size in logical pixels, from `tauri.conf.json`. Snapping keeps its shape.
@@ -2017,6 +2076,7 @@ pub fn close_widget_popout(app: AppHandle, widget_id: String) -> Result<(), Stri
     Ok(())
 }
 
+/// Ends a widget session. An unknown session is ignored.
 #[tauri::command]
 pub fn close_widget_session(session_id: String, runtime: State<'_, Runtime>) {
     if let Ok(mut sessions) = runtime.widget_sessions.lock() {
@@ -2742,6 +2802,47 @@ mod tests {
         assert!(catalogue_due(Some(start), false, start + CATALOGUE_FRESH));
         assert!(!catalogue_due(Some(start), true, start));
         assert!(catalogue_due(Some(start), true, start + CATALOGUE_RETRY));
+    }
+
+    #[test]
+    fn concurrent_widget_data_survives_saving_and_restoring_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = Storage::new(root.path().into());
+        let submitted = SettingsDto {
+            auto_rejoin: true,
+            place_id: "1818".into(),
+            ..SettingsDto::from(&storage.load_settings().unwrap())
+        };
+        let write_store = |value: u32| {
+            storage
+                .update_settings(|settings| {
+                    settings
+                        .widget_settings
+                        .insert("sample".into(), json!(value));
+                    Ok(())
+                })
+                .unwrap();
+        };
+        write_store(1);
+        let previous = storage
+            .update_settings(|stored| Ok(submitted.apply(stored)))
+            .unwrap();
+        let saved = storage.load_settings().unwrap();
+        assert!(saved.auto_rejoin);
+        assert_eq!(saved.place_id, "1818");
+        assert_eq!(saved.widget_settings["sample"], json!(1));
+
+        write_store(2);
+        storage
+            .update_settings(|stored| {
+                previous.apply(stored);
+                Ok(())
+            })
+            .unwrap();
+        let restored = storage.load_settings().unwrap();
+        assert!(!restored.auto_rejoin);
+        assert_eq!(restored.place_id, "");
+        assert_eq!(restored.widget_settings["sample"], json!(2));
     }
 
     #[test]

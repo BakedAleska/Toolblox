@@ -129,7 +129,7 @@ export function GroupEditor({ state, navigate, patchSettings, done }: ScreenProp
   const save = async () => {
     if (!valid) return;
     const saved = { ...group, name: name.trim(), accountIds: members };
-    await patchSettings("groups", exists ? groups.map((current) => current.id === group.id ? saved : current) : [...groups, saved]);
+    if (!await patchSettings("groups", exists ? groups.map((current) => current.id === group.id ? saved : current) : [...groups, saved])) return;
     done(`Saved ${saved.name}.`);
     back();
   };

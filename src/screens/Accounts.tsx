@@ -51,9 +51,9 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     return () => window.clearTimeout(timer);
   }, [menuFor]);
   const [pendingOrder, setPendingOrder] = useState<Account[]>();
-  /** Pinned accounts come first, each group in the chosen order. */
   /** Pin changes show at once and are saved in the background. Each is dropped once saved. */
   const [pinOverrides, setPinOverrides] = useState<Record<number, boolean>>({});
+  /** Pinned accounts come first, each group in the chosen order. */
   const saved = useMemo(() => {
     const accounts = state.accounts.map((account) => account.id in pinOverrides ? { ...account, pinned: pinOverrides[account.id] } : account);
     const ordered = sortAccounts(accounts, settings.sortOrder);
@@ -77,7 +77,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const tagsOf = (account: Account) => tags.filter((tag) => tagMembers(tag, game).includes(account.id));
   const saveTag = (tag: AccountTag) => patchSettings("tags", tags.some(({ id }) => id === tag.id) ? tags.map((current) => current.id === tag.id ? tag : current) : [...tags, tag]);
   const deleteTag = (tag: AccountTag) => confirm({ title: `Delete ${tag.name}?`, message: "Deletes the tag from every account. The accounts stay on this device.", action: "Delete", danger: true,
-    run: async () => { await patchSettings("tags", tags.filter(({ id }) => id !== tag.id)); done(`Deleted ${tag.name}.`); } });
+    run: async () => { if (await patchSettings("tags", tags.filter(({ id }) => id !== tag.id))) done(`Deleted ${tag.name}.`); } });
   const tagLine = (account: Account) => tagsOf(account).map((tag) => <TagChip key={tag.id} tag={tag} accountId={account.id} game={game} save={saveTag} />);
   const visible = query ? sorted.filter((account) => matchAccount({ ...account, notes: noteFor(account, game) }, query, tagsOf(account).map(({ name }) => name).join(" "))) : sorted;
   const reorderable = settings.sortOrder === "manual" && !query;
@@ -104,10 +104,10 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     const timer = window.setTimeout(() => { destinationPeek.pending = false; setPeeking(false); }, 1800);
     return () => window.clearTimeout(timer);
   }, []);
-  /** Pinned accounts get their own heading when both groups are shown. */
   /** Pinned groups sit with pinned accounts. Other groups come last, under their own heading. */
   const pinnedGroups = shownGroups.filter(({ pinned }) => pinned);
   const otherGroups = shownGroups.filter(({ pinned }) => !pinned);
+  /** Pinned accounts get their own heading when both groups are shown. */
   const grouped = (pinnedGroups.length > 0 || visible.some(({ pinned }) => pinned)) && (visible.some(({ pinned }) => !pinned) || otherGroups.length > 0);
   const groupCard = (group: AccountGroup) => <GroupCard key={group.id} state={state} join={join} joining={joining} cancelJoin={cancelJoin} group={group}
           className={settings.compactMode ? "py-2" : undefined} patchGroup={saveGroup}
@@ -115,7 +115,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
           selectMembers={() => { setSelected(new Set(group.accountIds.filter((id) => state.accounts.some((account) => account.id === id)))); setSelectMode(true); }}
           setDestination={() => { searchGroupDestinationFor(group.id); navigate("/accounts/places"); }}
           remove={() => confirm({ title: `Delete ${group.name}?`, message: "Deletes the group. Its accounts stay on this device.", action: "Delete", danger: true,
-            run: async () => { await patchSettings("groups", groups.filter(({ id }) => id !== group.id)); done(`Deleted ${group.name}.`); } })} />;
+            run: async () => { if (await patchSettings("groups", groups.filter(({ id }) => id !== group.id))) done(`Deleted ${group.name}.`); } })} />;
   const toggleSelection = (id: number) => setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   /** Double-clicking a row starts a selection, and once one exists a click toggles a row. Clicks on the row's own controls don't count. */
   const rowClick = (event: MouseEvent<HTMLElement>, id: number) => {

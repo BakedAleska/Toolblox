@@ -35,7 +35,7 @@ export function SettingsScreen({ themes, widgetId, ...props }: ScreenProps & { t
   const { settings } = state;
 
   return <Screen title="Settings" tools={tab === "about" ? <IconButton label="Open app folder" className="text-muted-foreground" onClick={() => void bridge.openDataFolder().catch((error) => props.notify(failure("The app folder couldn't be opened. Does it still exist?", error)))}><FolderOpen /></IconButton> : tab === "themes" && <>
-    <ThemeFileTools notify={props.notify} confirm={props.confirm} themes={themes} />
+    <ThemeFileTools notify={props.notify} done={props.done} confirm={props.confirm} themes={themes} />
     <IconButton label="Custom CSS" className="text-muted-foreground" onClick={() => props.navigate("/settings/css")}><Code /></IconButton>
   </>}>
     <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} className="gap-4">
@@ -146,7 +146,7 @@ export function WidgetSettingsTab({ widget, state, notify, popout = false }: Pic
  * The recent log on its own page, opened from Settings → About. The source menu shows Toolblox's
  * own records or one widget's, listing installed widgets and any others found in the log.
  */
-export function LogScreen({ state, notify, navigate }: ScreenProps) {
+export function LogScreen({ state, notify, done, navigate }: ScreenProps) {
   const [log, setLog] = useState<string>();
   const [source, setSource] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -158,7 +158,7 @@ export function LogScreen({ state, notify, navigate }: ScreenProps) {
     finally { setLoading(false); }
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(filterLog(await bridge.readFullLog(), source) || "The log is empty."); notify("Log copied."); }
+    try { await navigator.clipboard.writeText(filterLog(await bridge.readFullLog(), source) || "The log is empty."); done("Log copied."); }
     catch (error) { notify(`The log couldn't be copied. Does retrying help? (${describeError(error)})`); }
   };
   const openFolder = () => bridge.openLogFolder().catch((error) => notify(`The log folder couldn't be opened. Does it still exist? (${describeError(error)})`));

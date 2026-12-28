@@ -86,6 +86,7 @@ const publishedAt = now - CLOCK_ALLOWANCE;
 
 rmSync("_site", { recursive: true, force: true });
 cpSync("site/dist", "_site", { recursive: true });
+cpSync("schemas", "_site/schemas", { recursive: true });
 mkdirSync("_site/updates", { recursive: true });
 mkdirSync("_site/catalogue", { recursive: true });
 writeFileSync("_site/.nojekyll", "");

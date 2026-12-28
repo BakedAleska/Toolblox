@@ -304,8 +304,6 @@ async fn run_inner(app: &AppHandle) -> Result<(), String> {
                 log::logger().flush();
                 app.restart();
             }
-            #[cfg(debug_assertions)]
-            ReleaseDecision::DebugBypass => Ok(()),
         }
     }
 }

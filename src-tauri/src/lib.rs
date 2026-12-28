@@ -111,21 +111,24 @@ fn move_beta_data(data_root: &std::path::Path) -> std::io::Result<()> {
 /// Name of the marker file that requests safe mode for the next launch.
 const SAFE_MODE_MARKER: &str = "safe-mode-next-launch";
 
-/// Records whether the next launch skips widgets. Failures only lose the one-time request.
+/// Records whether the next launch skips widgets, overriding a repeated `--safe-mode` argument.
+/// Failures only lose the one-time request.
 pub fn set_safe_mode_marker(data_root: &std::path::Path, enabled: bool) {
-    let marker = data_root.join(SAFE_MODE_MARKER);
-    let _ = if enabled {
-        std::fs::create_dir_all(data_root).and_then(|_| std::fs::write(marker, b""))
-    } else {
-        std::fs::remove_file(marker)
-    };
+    let content = if enabled { "on" } else { "off" };
+    let _ = std::fs::create_dir_all(data_root)
+        .and_then(|_| std::fs::write(data_root.join(SAFE_MODE_MARKER), content));
 }
 
-/// Safe mode applies for this launch when requested with `--safe-mode` or by the marker, which is
-/// consumed so the following launch loads widgets again.
-fn take_safe_mode(data_root: &std::path::Path) -> bool {
-    let marker = std::fs::remove_file(data_root.join(SAFE_MODE_MARKER)).is_ok();
-    marker || std::env::args().any(|argument| argument == "--safe-mode")
+/// Whether this launch skips widgets. The marker decides when there is one: `off` means no and any
+/// other content, including none, means yes. It's consumed, so it applies to one launch. Without a
+/// marker, `requested` decides, which is whether `--safe-mode` was passed.
+fn take_safe_mode(data_root: &std::path::Path, requested: bool) -> bool {
+    let marker = data_root.join(SAFE_MODE_MARKER);
+    let content = std::fs::read(&marker);
+    if std::fs::remove_file(&marker).is_err() {
+        return requested;
+    }
+    content.map_or(true, |content| content.trim_ascii() != b"off")
 }
 
 /// Builds and runs the Tauri application.
@@ -150,7 +153,10 @@ pub fn run() {
             let data_root = toolblox_data_root()?;
             let moved = move_beta_data(&data_root);
             let widgets_root = data_root.join("widgets");
-            let safe_mode = take_safe_mode(&data_root);
+            let safe_mode = take_safe_mode(
+                &data_root,
+                std::env::args().any(|argument| argument == "--safe-mode"),
+            );
             let _ = logs::init(&data_root.join("logs"));
             log::info!(
                 "Toolblox {} ({}) starting on {} {}{}",
@@ -449,10 +455,17 @@ mod tests {
     fn safe_mode_marker_applies_to_one_launch() {
         let root = tempfile::tempdir().unwrap();
         set_safe_mode_marker(root.path(), true);
-        assert!(take_safe_mode(root.path()));
-        assert!(!take_safe_mode(root.path()));
+        assert!(take_safe_mode(root.path(), false));
+        assert!(!take_safe_mode(root.path(), false));
         set_safe_mode_marker(root.path(), true);
         set_safe_mode_marker(root.path(), false);
-        assert!(!take_safe_mode(root.path()));
+        assert!(!take_safe_mode(root.path(), false));
+        assert!(take_safe_mode(root.path(), true));
+        set_safe_mode_marker(root.path(), false);
+        assert!(!take_safe_mode(root.path(), true));
+        assert!(take_safe_mode(root.path(), true));
+        std::fs::write(root.path().join(SAFE_MODE_MARKER), b"").unwrap();
+        assert!(take_safe_mode(root.path(), false));
+        assert!(!root.path().join(SAFE_MODE_MARKER).exists());
     }
 }

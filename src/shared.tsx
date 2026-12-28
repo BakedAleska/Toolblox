@@ -73,7 +73,8 @@ export type ScreenProps = {
   setNextJoin: (key: number | "default", value?: NextJoin) => void;
   /** Opens the Roblox sign-in for an account whose session expired. */
   signIn: (accountId: number) => Promise<void>;
-  patchSettings: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<void>;
+  /** Shows a setting's new value and saves it. Resolves to whether it was saved. A failed save is already reported and undone. */
+  patchSettings: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<boolean>;
   /** Shrinks the window into the mini window. */
   openMini: () => void;
 };

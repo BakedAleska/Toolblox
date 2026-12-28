@@ -367,7 +367,6 @@ export const bridge = {
   openWidgetPopout: (widgetId: string) => call<void>("open_widget_popout", { widgetId }, () => undefined),
   /** Closes a widget's own window, which returns the widget to the main window. */
   closeWidgetPopout: (widgetId: string) => call<void>("close_widget_popout", { widgetId }, () => undefined),
-  /** Calls `listener` with the open popouts' widget IDs whenever one opens or closes. Returns a function that stops listening. */
   /** Cancels the joins in progress for `accountIds`, or all of them. Accounts already in Roblox stay in game. */
   cancelJoin: (accountIds?: number[]) => call<void>("cancel_join", { accountIds: accountIds ?? null }, () => undefined),
   /** Calls `listener` with the number of the account being joined and the total. Returns a function that stops listening. */
@@ -376,6 +375,7 @@ export const bridge = {
     const stop = listen<{ done: number; total: number }>("join-progress", (event) => listener(event.payload));
     return () => void stop.then((unlisten) => unlisten());
   },
+  /** Calls `listener` with the open popouts' widget IDs whenever one opens or closes. Returns a function that stops listening. */
   onPopoutsChanged: (listener: (widgetIds: string[]) => void) => {
     if (!isTauri()) return () => {};
     const stop = listen<string[]>("widget-popouts-changed", (event) => listener(event.payload));
@@ -387,7 +387,7 @@ export const bridge = {
     const listeners: ((message: ShareMessage) => void)[] = [];
     return { send: (message) => listeners.forEach((listener) => listener(message)), listen: (listener) => void listeners.push(listener) };
   },
-  /** Calls `listener` after a development build reinstalls widgets from the working tree. Returns a function that stops listening. */
+  /** Calls `listener` after the catalogue reloads, or a development build reinstalls widgets from the working tree. Returns a function that stops listening. */
   onWidgetsChanged: (listener: () => void) => {
     if (!isTauri()) return () => {};
     const stop = listen("widgets-changed", () => listener());

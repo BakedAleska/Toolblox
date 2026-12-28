@@ -53,7 +53,7 @@ export function Widgets({ state, refresh, navigate, notify, done, confirm }: Scr
     const timer = widgetsOpenInstalled || !browsable ? 0 : window.setTimeout(toCatalogue, still() ? 0 : 800);
     return () => { cancel(); events.forEach((name) => window.removeEventListener(name, cancel)); };
   }, []);
-  const install = (entry: CatalogueEntry) => confirm({ scale: "small", title: `Install ${entry.name}?`, message: entry.permissions.length ? `Requested permissions: ${permissionSummary(entry.permissions)}. No other access is granted.` : "This widget requests no special permissions.", action: "Install", run: () => run(entry.id, () => bridge.installWidget(entry), `${entry.name} couldn't be installed.`, `${entry.name} installed.`) });
+  const install = (entry: CatalogueEntry) => confirm({ scale: "small", title: `Install ${entry.name}?`, message: entry.permissions.length ? `Declared permissions: ${permissionSummary(entry.permissions)}. Toolblox reviews widgets before listing them.` : "Declares no special permissions. Toolblox reviews widgets before listing them.", action: "Install", run: () => run(entry.id, () => bridge.installWidget(entry), `${entry.name} couldn't be installed.`, `${entry.name} installed.`) });
 
   return <Screen title="Widgets" className="gap-4">
     {state.widgetErrors.map((error) => <Panel key={error} className="px-4 py-3 text-sm text-destructive ring-destructive/30">{error}</Panel>)}
@@ -63,7 +63,7 @@ export function Widgets({ state, refresh, navigate, notify, done, confirm }: Scr
       <div className="-m-1 flex snap-x gap-list overflow-x-auto overflow-y-hidden p-1 pb-3 [scrollbar-width:thin]">{state.installedWidgets.map((widget) => <InstalledCard key={widget.id} widget={widget} busy={working.has(widget.id)} actions={actions(widget)}
         open={() => navigate(`/widgets/${widget.id}`)}
         toggle={(enabled) => void run(widget.id, () => bridge.setWidgetEnabled(widget.id, enabled), `${widget.name} couldn't be ${enabled ? "enabled" : "disabled"}.`, `${widget.name} ${enabled ? "enabled" : "disabled"}.`)}
-        update={() => confirm({ scale: "small", title: `Update ${widget.name}?`, message: widget.availablePermissions?.length ? `Requested permissions: ${permissionSummary(widget.availablePermissions)}. No other access is granted.` : "This version requests no special permissions.", action: "Update", run: () => run(widget.id, () => bridge.updateWidget(widget.id), `${widget.name} couldn't be updated.`, `${widget.name} updated to v${widget.availableVersion}.`) })}
+        update={() => confirm({ scale: "small", title: `Update ${widget.name}?`, message: widget.availablePermissions?.length ? `Declared permissions: ${permissionSummary(widget.availablePermissions)}. Toolblox reviews widgets before listing them.` : "Declares no special permissions. Toolblox reviews widgets before listing them.", action: "Update", run: () => run(widget.id, () => bridge.updateWidget(widget.id), `${widget.name} couldn't be updated.`, `${widget.name} updated to v${widget.availableVersion}.`) })}
         error={errors.get(widget.id)} />)}</div>
     </section>}
 

@@ -1,4 +1,4 @@
-import type { Account, AccountTag, SortOrder } from "./types";
+import type { Account, AccountTag, Settings, SortOrder } from "./types";
 
 export const accountName = (account: Account) => account.displayName || account.name;
 
@@ -19,11 +19,9 @@ export const sortAccounts = (accounts: Account[], order: SortOrder) =>
       ? [...accounts].sort((a, b) => accountName(a).localeCompare(accountName(b)))
       : [...accounts].sort((a, b) => (b.lastPlayedAt || b.addedAt) - (a.lastPlayedAt || a.addedAt));
 
-/** Whether an account matches a search. Each word in `query` must appear, in any order and
- * ignoring case, in the display name, username, or notes. Returns `false` for no match, `"name"`
- * when the names match, and `"notes"` when the notes are needed. */
 /** Whether every word of `query` is in the account's names, its notes, or `extra`, such as its
- * tag names. Returns where the words were found. */
+ * tag names, in any order and ignoring case. Returns `false` for no match, `"name"` when the names
+ * match, and `"notes"` when the notes or `extra` are needed. */
 export const matchAccount = (account: Account, query: string, extra = ""): false | "name" | "notes" => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return "name";
@@ -149,3 +147,18 @@ export const setTagMember = (tag: AccountTag, accountId: number, on: boolean, ga
   const next = on ? [...ids, accountId] : ids;
   return game ? { ...tag, games: { ...tag.games, [game]: next } } : { ...tag, accountIds: next };
 };
+
+/** The settings on disk as last known, the changes waiting to be saved in order, and how many saves have ended. */
+export interface SettingsSync { saved?: Settings; pending: Partial<Settings>[]; ended: number }
+
+/** The settings to show: the saved ones with every waiting change on top. */
+export const shownSettings = ({ saved, pending }: SettingsSync): Settings => Object.assign({}, saved, ...pending) as Settings;
+
+/** Takes settings from a state load that began when `endedAtStart` saves had ended. The answer is
+ * ignored when a save is waiting or has ended since, because it may have been read before that save. */
+export const settingsLoaded = (sync: SettingsSync, loaded: Settings, endedAtStart: number): SettingsSync =>
+  sync.saved && (sync.pending.length || sync.ended !== endedAtStart) ? sync : { ...sync, saved: loaded };
+
+/** Ends the first waiting save. A failed one is dropped, so later saves don't include it. */
+export const settingsSaveEnded = ({ saved, pending, ended }: SettingsSync, ok: boolean): SettingsSync =>
+  ({ saved: ok ? shownSettings({ saved, pending: pending.slice(0, 1), ended }) : saved, pending: pending.slice(1), ended: ended + 1 });

@@ -9,7 +9,7 @@ import { bridge, copyFailureReport, isDemo } from "@/bridge";
 import { ErrorBoundary, PageError } from "@/ErrorBoundary";
 import { pageOf, useCustomTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { SIDEBAR_COLLAPSED, accountName, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, stepSidebarWidth } from "@/logic";
+import { SIDEBAR_COLLAPSED, accountName, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, settingsLoaded, settingsSaveEnded, shownSettings, stepSidebarWidth, type SettingsSync } from "@/logic";
 import { Accounts } from "@/screens/Accounts";
 import { Dashboard } from "@/screens/Dashboard";
 import { MiniWindow } from "@/screens/Mini";
@@ -130,6 +130,8 @@ function App() {
   /** The account being joined and the total, while several join in turn. */
   const [joinProgress, setJoinProgress] = useState<{ done: number; total: number }>();
   useEffect(() => bridge.onJoinProgress(setJoinProgress), []);
+  /** Launches still running. Several can overlap. */
+  const launches = useRef(0);
   /** Accounts whose join was cancelled during the current launch. */
   const cancelledJoins = useRef(new Set<number>());
   const [confirm, setConfirm] = useState<ConfirmRequest>();
@@ -146,9 +148,22 @@ function App() {
   useEffect(() => bridge.onPopoutsChanged((popouts) => setState((current) => current && { ...current, popouts })), []);
   useEffect(() => bridge.onWidgetsChanged(() => void load()), []);
 
+  /** Loads overlap, so an answer older than the one shown is dropped. */
+  const loads = useRef({ started: 0, shown: 0 });
+  const settingsSync = useRef<SettingsSync>({ pending: [], ended: 0 });
+  /** Ends when every settings save so far has ended. Never rejects. */
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
   const load = async () => {
+    const id = ++loads.current.started;
+    const { ended } = settingsSync.current;
     setLoadError("");
-    try { setState(await bridge.getAppState()); }
+    try {
+      const next = await bridge.getAppState();
+      if (id < loads.current.shown) return;
+      loads.current.shown = id;
+      settingsSync.current = settingsLoaded(settingsSync.current, next.settings, ended);
+      setState({ ...next, settings: shownSettings(settingsSync.current) });
+    }
     catch (error) { setLoadError(`Toolblox failed to load. Does restarting it help? (${String(error)})`); }
   };
 
@@ -225,19 +240,38 @@ function App() {
   </main>;
 
   const done = (message: string) => { if (!state.settings.reduceToasts) notify(message); };
-  const patchSettings = async <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    const settings = { ...state.settings, [key]: value };
-    setState((current) => current ? { ...current, settings } : current);
-    try { await bridge.saveSettings(settings); }
-    catch (error) { notify(failure(`The setting wasn't saved. Does retrying help?`, error)); void load(); }
+  const showSettings = (next: SettingsSync) => {
+    settingsSync.current = next;
+    setState((current) => current && { ...current, settings: shownSettings(next) });
+  };
+  /** Shows the change at once and saves it after the saves before it. */
+  const patchSettings = <K extends keyof Settings>(key: K, value: Settings[K]) => {
+    showSettings({ ...settingsSync.current, pending: [...settingsSync.current.pending, { [key]: value }] });
+    const save = saves.current.then(async () => {
+      try { await bridge.saveSettings({ ...shownSettings({ ...settingsSync.current, pending: [] }), [key]: value }); }
+      catch (error) {
+        showSettings(settingsSaveEnded(settingsSync.current, false));
+        notify(failure(`The setting wasn't saved. Does retrying help?`, error));
+        void load();
+        return false;
+      }
+      showSettings(settingsSaveEnded(settingsSync.current, true));
+      return true;
+    });
+    saves.current = save;
+    return save;
   };
   const setNextJoin = (key: number | "default", value?: NextJoin) => setNextJoinState(({ [String(key)]: _, ...rest }) => value ? { ...rest, [String(key)]: value } : rest);
   /** Launches the accounts and resolves to those that weren't cancelled, or none when the join failed. */
   const launch = async (accountIds: number[], placeId?: string): Promise<number[]> => {
-    setJoining(accountIds);
+    launches.current += 1;
+    setJoining((current) => [...current, ...accountIds]);
     accountIds.forEach((id) => cancelledJoins.current.delete(id));
     try {
-      await bridge.joinAccounts(accountIds, placeId);
+      await saves.current;
+      const wanted = accountIds.filter((id) => !cancelledJoins.current.has(id));
+      if (!wanted.length) return [];
+      await bridge.joinAccounts(wanted, placeId);
       const launched = accountIds.filter((id) => !cancelledJoins.current.has(id));
       const only = launched.length === 1 ? state.accounts.find(({ id }) => id === launched[0]) : undefined;
       if (!miniRef.current && launched.length) done(only ? `Joining as ${accountName(only)}.` : `Joining with ${launched.length} accounts.`);
@@ -245,7 +279,11 @@ function App() {
       return launched;
     }
     catch (error) { notify(failure(`Join failed. Is Roblox installed and the account signed in?`, error)); await load(); return []; }
-    finally { setJoining([]); setJoinProgress(undefined); }
+    finally {
+      launches.current -= 1;
+      setJoining((current) => current.filter((id) => !accountIds.includes(id)));
+      if (!launches.current) setJoinProgress(undefined);
+    }
   };
   /** An account's one-time destination: its own, or the default one when it has no saved place. */
   const nextJoinFor = (id: number) => nextJoin[id] ?? (state.accounts.find((account) => account.id === id)?.placeId ? undefined : nextJoin.default);

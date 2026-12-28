@@ -45,7 +45,8 @@ const pages = new Map<string, ComponentType>();
 const settingsPages = new Map<string, ComponentType>();
 const slots = new Map<SlotName, Owned<ComponentType<never>>[]>();
 const disposers = new Map<string, (() => void)[]>();
-const loaded = new Map<string, { url?: string; sessionId?: string; deactivate?: () => void }>();
+type LoadedModule = { url?: string; sessionId?: string; deactivate?: () => void };
+const loaded = new Map<string, LoadedModule>();
 const errors = new Map<string, string>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -213,20 +214,33 @@ function unload(widgetId: string) {
   emit();
 }
 
+/** Counts syncs, so one that's still loading modules stops when a newer one starts. */
+let syncs = 0;
+
 /** Loads modules for enabled widgets, unloads ones that were disabled or removed, and reloads ones whose module URL changed. */
 export async function syncWidgetModules(widgets: WidgetSummary[], safeMode: boolean) {
+  const sync = ++syncs;
   const wanted = new Map(safeMode ? [] : widgets.filter((widget) => widget.enabled && widget.moduleUrl).map((widget) => [widget.id, widget]));
   for (const [id, entry] of [...loaded]) if (wanted.get(id)?.moduleUrl !== entry.url) unload(id);
   for (const widget of wanted.values()) {
+    if (sync !== syncs) return;
     if (loaded.has(widget.id)) continue;
-    loaded.set(widget.id, { url: widget.moduleUrl });
+    const entry: LoadedModule = { url: widget.moduleUrl };
+    /** Whether the widget was unloaded meanwhile. Closes the session, which may have opened after the unload. */
+    const replaced = () => {
+      if (loaded.get(widget.id) === entry) return false;
+      if (entry.sessionId) void bridge.closeWidgetSession(entry.sessionId);
+      return true;
+    };
+    loaded.set(widget.id, entry);
     try {
-      const session = await bridge.openWidget(widget.id, "module").catch(() => undefined);
+      entry.sessionId = (await bridge.openWidget(widget.id, "module").catch(() => undefined))?.sessionId;
       const module = await import(/* @vite-ignore */ widget.moduleUrl!) as { activate?: (api: ToolbloxApi) => unknown; deactivate?: () => void };
-      if (!loaded.has(widget.id)) continue;
-      loaded.set(widget.id, { url: widget.moduleUrl, sessionId: session?.sessionId, deactivate: module.deactivate });
-      await module.activate?.(createApi(widget, session?.sessionId));
+      if (replaced()) continue;
+      entry.deactivate = module.deactivate;
+      await module.activate?.(createApi(widget, entry.sessionId));
     } catch (error) {
+      if (replaced()) continue;
       void bridge.writeLog("error", `Module failed to load: ${describeError(error)}`, widget.id);
       errors.set(widget.id, String(error));
       emit();

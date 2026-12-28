@@ -1,4 +1,4 @@
-//! Window, tray, single-instance, and autostart lifecycle helpers.
+//! Window, tray, and single-instance lifecycle helpers.
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -184,54 +184,13 @@ pub fn install_tray(
     Ok(())
 }
 
-/// Reads and changes the launch-at-login registration.
-#[cfg(test)]
-pub trait AutostartBackend {
-    fn is_enabled(&self) -> Result<bool, String>;
-    fn enable(&self) -> Result<(), String>;
-    fn disable(&self) -> Result<(), String>;
-}
-
-/// The change `reconcile_autostart` made.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg(test)]
-pub enum AutostartChange {
-    None,
-    Enabled,
-    Disabled,
-}
-
-/// Enables or disables launch at login only when it differs from `desired`.
-#[cfg(test)]
-pub fn reconcile_autostart(
-    desired: bool,
-    backend: &impl AutostartBackend,
-) -> Result<AutostartChange, LifecycleError> {
-    let current = backend
-        .is_enabled()
-        .map_err(|_| LifecycleError::Autostart)?;
-    match (current, desired) {
-        (false, true) => {
-            backend.enable().map_err(|_| LifecycleError::Autostart)?;
-            Ok(AutostartChange::Enabled)
-        }
-        (true, false) => {
-            backend.disable().map_err(|_| LifecycleError::Autostart)?;
-            Ok(AutostartChange::Disabled)
-        }
-        _ => Ok(AutostartChange::None),
-    }
-}
-
-/// Why a window, tray, or autostart change failed. Displays as a user-facing message.
+/// Why a window or tray change failed. Displays as a user-facing message.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LifecycleError {
     Tray,
     Hide,
     Restore,
     MissingMainWindow,
-    #[cfg(test)]
-    Autostart,
 }
 
 impl fmt::Display for LifecycleError {
@@ -243,10 +202,6 @@ impl fmt::Display for LifecycleError {
             Self::MissingMainWindow => {
                 "The Toolblox window isn't ready yet. Would waiting for startup help?"
             }
-            #[cfg(test)]
-            Self::Autostart => {
-                "The startup setting couldn't be changed. Does the operating system allow startup apps?"
-            }
         })
     }
 }
@@ -255,8 +210,6 @@ impl std::error::Error for LifecycleError {}
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use super::*;
 
     #[test]
@@ -265,45 +218,6 @@ mod tests {
         assert_eq!(decide_close(true, false, false), CloseDecision::Exit);
         assert_eq!(decide_close(false, true, false), CloseDecision::Exit);
         assert_eq!(decide_close(true, true, true), CloseDecision::Exit);
-    }
-
-    struct FakeAutostart {
-        enabled: Cell<bool>,
-    }
-
-    impl AutostartBackend for FakeAutostart {
-        fn is_enabled(&self) -> Result<bool, String> {
-            Ok(self.enabled.get())
-        }
-
-        fn enable(&self) -> Result<(), String> {
-            self.enabled.set(true);
-            Ok(())
-        }
-
-        fn disable(&self) -> Result<(), String> {
-            self.enabled.set(false);
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn autostart_changes_only_when_needed() {
-        let backend = FakeAutostart {
-            enabled: Cell::new(false),
-        };
-        assert_eq!(
-            reconcile_autostart(true, &backend).unwrap(),
-            AutostartChange::Enabled
-        );
-        assert_eq!(
-            reconcile_autostart(true, &backend).unwrap(),
-            AutostartChange::None
-        );
-        assert_eq!(
-            reconcile_autostart(false, &backend).unwrap(),
-            AutostartChange::Disabled
-        );
     }
 
     #[test]

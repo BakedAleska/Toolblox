@@ -97,6 +97,7 @@ impl Storage {
     }
 
     /// Validates and atomically replaces the saved settings.
+    #[cfg(test)]
     pub fn save_settings(&self, settings: &Settings) -> Result<(), StorageError> {
         let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
         settings.validate().map_err(StorageError::Invalid)?;
@@ -425,6 +426,37 @@ mod tests {
             thread.join().unwrap();
         }
         assert_eq!(store.load_accounts().unwrap()[0].play_count, 8);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn concurrent_settings_updates_keep_widget_data() {
+        let root = test_root("settings-serialized");
+        let store = Arc::new(Storage::new(root.clone()));
+        let threads: Vec<_> = (0..8)
+            .map(|index| {
+                let store = Arc::clone(&store);
+                thread::spawn(move || {
+                    store
+                        .update_settings(|settings| {
+                            if index % 2 == 0 {
+                                let id = format!("widget_{index}");
+                                settings.widget_settings.insert(id, index.into());
+                            } else {
+                                settings.disabled_widgets.push(format!("widget_{index}"));
+                            }
+                            Ok(())
+                        })
+                        .unwrap();
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        let settings = store.load_settings().unwrap();
+        assert_eq!(settings.widget_settings.len(), 4);
+        assert_eq!(settings.disabled_widgets.len(), 4);
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -70,7 +70,7 @@ impl WidgetProcessManager {
     /// Starts a declared process with arguments from its allow list.
     ///
     /// The executable must resolve inside the widget folder. Fails when the process is already
-    /// running; an exited process is replaced.
+    /// running; an exited process is replaced, and its output that wasn't read is dropped.
     pub fn start(
         &mut self,
         widget_id: &str,
@@ -93,6 +93,9 @@ impl WidgetProcessManager {
             .canonicalize()
             .map_err(|_| "Couldn't resolve the widget directory.".to_string())?;
         let executable = canonical_child(&root, &declaration.executable)?;
+        self.pending_events.extend(self.events_rx.try_iter());
+        self.pending_events
+            .retain(|event| event.widget_id != key.0 || event.process_id != key.1);
         let mut child = Command::new(executable)
             .args(arguments)
             .current_dir(&root)
@@ -372,6 +375,43 @@ mod tests {
         let _stdin = held.stdin.take();
         finish(&mut held, Instant::now()).unwrap();
         assert!(!held.wait().unwrap().success());
+    }
+
+    /// The executable isn't a program, so the start fails after the old output is dropped.
+    #[test]
+    fn starting_a_process_drops_only_its_own_old_output() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("worker"), b"").unwrap();
+        let declaration = WidgetProcess {
+            id: "worker".into(),
+            executable: "worker".into(),
+            allowed_arguments: Vec::new(),
+        };
+        let mut manager = WidgetProcessManager::default();
+        for (widget_id, process_id) in [
+            ("first", "worker"),
+            ("first", "other"),
+            ("second", "worker"),
+        ] {
+            manager
+                .events_tx
+                .send(WidgetProcessEvent {
+                    widget_id: widget_id.into(),
+                    process_id: process_id.into(),
+                    stream: ProcessStream::Stdout,
+                    line: "bye".into(),
+                })
+                .unwrap();
+        }
+        assert!(
+            manager
+                .start("first", root.path(), &declaration, &[])
+                .is_err()
+        );
+        let first = manager.drain_events("first");
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].process_id, "other");
+        assert_eq!(manager.drain_events("second").len(), 1);
     }
 
     #[test]

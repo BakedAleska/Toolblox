@@ -342,7 +342,7 @@ fn clean_text(text: Option<String>, max: usize) -> Option<String> {
     (!text.is_empty()).then(|| text.chars().take(max).collect())
 }
 
-/// Extracts a place ID from digits or an `https://www.roblox.com/games/<id>/â€¦` link.
+/// Extracts a place ID from digits or an `https://www.roblox.com/games/<id>/…` link.
 pub fn parse_place_id(input: &str) -> Result<String, RobloxError> {
     let input = input.trim();
     if !input.is_empty() && input.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -902,17 +902,11 @@ fn parse_presence_response(
             if detail.in_game() {
                 detail.place_id = presence.place_id.filter(|id| *id > 0);
                 detail.universe_id = presence.universe_id.filter(|id| *id > 0);
-                detail.location = presence.last_location.and_then(clean_game_name);
+                detail.location = clean_text(presence.last_location, 100);
             }
         }
     }
     Ok(states)
-}
-
-/// Trims a Roblox-supplied game name and caps its length for display.
-fn clean_game_name(name: String) -> Option<String> {
-    let name = name.trim();
-    (!name.is_empty()).then(|| name.chars().take(100).collect())
 }
 
 /// Returns the online friends of the user a session belongs to, in-game friends first.
@@ -1250,7 +1244,7 @@ fn parse_search_response(body: &str) -> Vec<PlaceMatch> {
         .filter(|game| !game.is_sponsored && game.root_place_id > 0)
         .filter(|game| seen.insert(game.root_place_id))
         .filter_map(|game| {
-            clean_game_name(game.name).map(|name| PlaceMatch {
+            clean_text(Some(game.name), 100).map(|name| PlaceMatch {
                 place_id: game.root_place_id.to_string(),
                 name,
                 player_count: game.player_count,
@@ -1279,7 +1273,7 @@ fn parse_games_response(body: &str, requested: &BTreeSet<u64>) -> BTreeMap<u64, 
         .unwrap_or_default()
         .into_iter()
         .filter(|game| requested.contains(&game.id))
-        .filter_map(|game| clean_game_name(game.name).map(|name| (game.id, name)))
+        .filter_map(|game| clean_text(Some(game.name), 100).map(|name| (game.id, name)))
         .collect()
 }
 
@@ -1507,7 +1501,7 @@ mod tests {
         );
         assert_eq!(names, BTreeMap::from([(9, "Crossroads".to_string())]));
         assert!(parse_games_response("not json", &requested).is_empty());
-        assert_eq!(clean_game_name("x".repeat(150)).unwrap().len(), 100);
+        assert_eq!(clean_text(Some("x".repeat(150)), 100).unwrap().len(), 100);
     }
 
     #[test]

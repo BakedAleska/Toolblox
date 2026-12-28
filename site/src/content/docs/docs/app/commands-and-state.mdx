@@ -33,7 +33,7 @@ refreshed, and how widgets reach the same functionality.
         │  Tauri build?  ── no ──► demoFn() on in-memory sample data
         │  yes
         ▼
- invoke("join_accounts", …)  ── IPC (ipc: / http://ipc.localhost, main window only) ──►
+ invoke("join_accounts", …)  ── IPC (ipc: / http://ipc.localhost) ──►
         ▼
  lib.rs invoke_handler ─► app_commands::join_accounts(app, account_ids, place_id, State<Runtime>)
         │  Ok(value)  ─► serialized with serde (camelCase) ─► Promise resolves
@@ -60,20 +60,23 @@ Every app command receives `State<'_, Runtime>`, a single struct created in `lib
 | `widgets_root` | `PathBuf` | `<data>/widgets`. |
 | `catalogue` | `Mutex<Option<Catalogue>>` | The verified widget catalogue, once loaded. |
 | `catalogue_error` | `Mutex<Option<String>>` | Why the catalogue couldn't load, shown on the Widgets screen. |
+| `catalogue_checked` | `Mutex<Option<Instant>>` | When the catalogue was last checked. |
 | `processes` | `Arc<Mutex<WidgetProcessManager>>` | Running widget sidecar processes. |
 | `widget_sessions` | `Mutex<WidgetSessions>` | Open widget sessions and their granted permissions. |
 | `multi_instance_helper` | `Option<PathBuf>` | Path of the bundled Windows multi-instance helper. |
 | `cleared_roblox_pids` | `Mutex<HashSet<u32>>` | Roblox processes the helper already handled. |
 | `expired_sessions` | `Mutex<HashSet<u64>>` | Accounts that need to sign in again. |
-| `client_tuner` | `Arc<ClientTuner>` | Launched clients already tuned, and which cores the next limited client gets. |
+| `join_generation` | `AtomicU64` | Stops joins in progress when it changes. |
+| `cancelled_joins` | `Mutex<HashSet<u64>>` | Accounts whose join was cancelled. |
 | `safe_mode` | `bool` | Widgets stay unloaded for this session. |
+| `updated` | `AtomicBool` | This launch is the first since an update. |
 
 `lib.rs` also manages an `Arc<LifecycleState>` (window and tray state) and a
 `startup::StartupState` (the update gate), which the startup commands read.
 
 ## Every command
 
-`lib.rs` registers 35 commands in `tauri::generate_handler!`. All of them are invoked only through
+`lib.rs` registers 48 commands in `tauri::generate_handler!`. All of them are invoked only through
 `bridge`, except where noted. "Async" commands run on Tauri's async runtime and may await network
 calls; the others run synchronously on a command thread.
 
@@ -93,10 +96,20 @@ These are defined in `startup.rs` and work before the app is ready. See
 | Command | Arguments | Returns | What it does | Bridge |
 | --- | --- | --- | --- | --- |
 | `get_app_state` | — | `AppStateDto` (async) | Builds the full interface snapshot. Loads the catalogue first if it hasn't been tried, names recent places, and fetches presence. [Details below](#how-get_app_state-builds-the-snapshot). | `getAppState()` |
-| `save_settings` | `settings: SettingsDto` | `()` (async) | Copies every DTO field onto the saved settings, re-parses `placeId` (blank clears it), saves, applies **always on top** to the main window, and enables or disables launch at login. If the login item can't change, the previous settings are restored and it fails with "The startup setting couldn't be changed. Does the operating system allow startup apps?". A changed place is then added to recent places only if Roblox confirms it exists; a missing place or failed lookup leaves the list unchanged. | `saveSettings(settings)` |
+| `save_settings` | `settings: SettingsDto` | `()` (async) | Copies every DTO field onto the saved settings, re-parses `placeId` (blank clears it), saves, applies **always on top** to the main window, and enables or disables launch at login. If the login item can't change, the submitted settings are restored to their previous values and it fails with "The startup setting couldn't be changed. Does the operating system allow startup apps?". A changed place is then added to recent places only if Roblox confirms it exists; a missing place or failed lookup leaves the list unchanged. | `saveSettings(settings)` |
 | `place_exists` | `place_id: String` | `bool` (async) | Asks Roblox whether the place has a universe. `false` only for a `400` or `404`; network failures are errors. | `placeExists(placeId)` |
 | `search_places` | `query: String` | `Vec<PlaceMatch>` (async) | Searches Roblox games by name without a session. Returns up to 24 unsponsored games with their root place, player count, votes, maturity, and an `https:` icon, plus creator, visits, favorites, last update, genre, and price from the games API. Failures return an empty list, or results without icons or details. | `searchPlaces(query)` |
-| `restart_app` | `safe_mode: bool` | `()` | Writes or removes the `safe-mode-next-launch` marker, then restarts. | `restartApp(safeMode)` |
+| `take_updated` | — | `bool` | Whether this launch is the first since an update. `true` only on the first call. | `takeUpdated()` |
+| `restart_app` | `safe_mode: bool` | `()` | Writes `on` or `off` to the `safe-mode-next-launch` marker, then restarts after the usual exit cleanup. | `restartApp(safeMode)` |
+
+### Window
+
+| Command | Arguments | Returns | What it does | Bridge |
+| --- | --- | --- | --- | --- |
+| `snap_window` | — | `()` | Leaves fullscreen or maximized and resizes the window to its default aspect ratio. | `snapWindow()` |
+| `set_mini_window` | `height: Option<f64>` | `()` | Makes the window the mini window: 280 pixels wide, 40 to 420 tall, borderless, and always on top. `null` restores the window. | `setMiniWindow(height)` |
+| `start_window_drag` | — | `()` | Moves the window with the pointer. The mini window has no title bar. | `startWindowDrag()` |
+| `show_notification` | `title: String`, `body: String` | `()` | Shows a system notification, cut to 64 and 256 characters. | `showNotification(title, body)` |
 
 ### Accounts
 
@@ -111,8 +124,13 @@ The account flows are explained in depth on [Accounts](/docs/app/accounts/).
 | `remove_account` | `account_id: u64` | `()` | Removes the account, then deletes its session. Puts the account back if the session can't be deleted. | `removeAccount(accountId)` |
 | `reorder_accounts` | `account_ids: Vec<u64>` | `()` | Saves a manual order. The list must contain every saved account exactly once. | `reorderAccounts(accountIds)` |
 | `set_account_pinned` | `account_id: u64`, `pinned: bool` | `()` | Pins the account to the dashboard, or unpins it. | `setAccountPinned(accountId, pinned)` |
-| `get_online_friends` | `account_id: u64` | `OnlineFriend[]` (async) | Returns the account's online friends, in-game friends first, using that account's session. Game names follow **Show game names**. | `getOnlineFriends(accountId)` |
+| `get_online_friends` | `account_id: u64` | `OnlineFriend[]` (async) | Returns the account's online friends, in-game friends first, using that account's session. | `getOnlineFriends(accountId)` |
 | `join_accounts` | `account_ids: Vec<u64>`, `place_id: Option<String>` | `()` (async) | Launches each account in order, at `place_id` when given, otherwise at its override or the default place. Records each join and minimizes the window afterwards when **minimize on join** is on. Rejects an empty list. | `joinAccounts(accountIds, placeId?)` |
+| `cancel_join` | `account_ids: Option<Vec<u64>>` | `()` | Cancels joins in progress for those accounts, or every join for `null`. Accounts already in Roblox stay in game. | `cancelJoin(accountIds?)` |
+| `search_players` | `query: String` | `Vec<PlayerMatch>` (async) | Searches Roblox players by username or display name, with an exact username first. | `searchPlayers(query)` |
+| `get_relationship` | `account_id: u64`, `user_id: u64` | `Relationship` (async) | Returns `{ friend, following?, blocked? }` between the account and a player, read with that account's session. | `getRelationship(accountId, userId)` |
+| `change_relationship` | `account_id: u64`, `user_id: u64`, `action: SocialAction` | `()` (async) | Runs `requestFriend`, `acceptFriend`, `declineFriend`, `unfriend`, `follow`, `unfollow`, `block`, or `unblock` as the account. | `changeRelationship(accountId, userId, action)` |
+| `open_roblox_profile` | `account_id: u64`, `user_id: u64` | `()` (async) | Opens the player's profile in a window signed in as the account, for changes Roblox asks to verify. | `openRobloxProfile(accountId, userId)` |
 
 ### Widgets
 
@@ -121,7 +139,7 @@ The widget lifecycle is covered in the widget reference; this table lists the co
 | Command | Arguments | Returns | What it does | Bridge |
 | --- | --- | --- | --- | --- |
 | `install_widget` | `widget_id: String` | `()` (async) | Downloads the catalogue package (at most 20 MB) and installs it after hash, version, and permission checks. Fails if already installed. | `installWidget(entry)` (sends `entry.id`) |
-| `update_widget` | `widget_id: String` | `()` (async) | Requires a strictly newer semver in the catalogue, stops the widget's processes, and installs the new version. | `updateWidget(widgetId)` |
+| `update_widget` | `widget_id: String` | `()` (async) | Requires a strictly newer semver in the catalogue, downloads and verifies the package, then closes the widget's window, stops its processes, and installs the new version. A failed download leaves the widget running. | `updateWidget(widgetId)` |
 | `uninstall_widget` | `widget_id: String` | `()` | Stops processes, removes the widget folder, and removes the widget from `disabledWidgets` and `widgetSettings`. Per-account `widget_data` isn't removed. | `uninstallWidget(widgetId)` |
 | `set_widget_enabled` | `widget_id: String`, `enabled: bool` | `()` | Adds or removes the widget from `disabledWidgets`. Disabling stops its processes. | `setWidgetEnabled(widgetId, enabled)` |
 | `retry_catalogue` | — | `()` (async) | Downloads and verifies the signed catalogue again, recording any error. | `retryCatalogue()` |
@@ -130,6 +148,8 @@ The widget lifecycle is covered in the widget reference; this table lists the co
 | `widget_request` | `session_id: String`, `widget_id: String`, `message: String` | `WidgetResponse` (async) | Authorizes a JSON message against the session and runs the method. Method failures come back inside the response, not as a rejected promise. | `widgetRequest(sessionId, widgetId, message)` (stringifies `message`) |
 | `get_widget_store` | `widget_id: String` | `Value` | Returns the widget's own JSON from `widgetSettings`, or `null`. | `getWidgetStore(widgetId)` |
 | `set_widget_store` | `widget_id: String`, `value: Value` | `()` | Replaces that JSON (at most 1 MB serialized). `null` deletes it. | `setWidgetStore(widgetId, value)` |
+| `open_widget_popout` | `widget_id: String` | `()` (async) | Opens an enabled module widget in its own window, or shows that window. Fails in safe mode. | `openWidgetPopout(widgetId)` |
+| `close_widget_popout` | `widget_id: String` | `()` | Closes that window. | `closeWidgetPopout(widgetId)` |
 
 ### Logs
 
@@ -151,8 +171,8 @@ The widget lifecycle is covered in the widget reference; this table lists the co
 and falls back to `window.open` in demo mode.
 
 <Aside>
-The capability file applies only to the window labelled `main`. The Roblox sign-in window and
-widget frames can't invoke any of these commands directly. Frame widgets go through the host
+The capability file applies to the main window and widget windows (`popout-*`). The Roblox sign-in
+window and widget frames can't invoke any of these commands directly. Frame widgets go through the host
 page's `postMessage` relay; see [Iframe widgets](/docs/widgets/reference/iframe-widgets/).
 </Aside>
 
@@ -164,7 +184,7 @@ source of truth the interface renders from, and it contains no secrets.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `version` | `string` | `CARGO_PKG_VERSION` of the running build. |
-| `channel` | `"stable"` \| `"canary"` | `canary` for debug builds, which the sidebar shows as `-canary`. |
+| `channel` | `"stable"` \| `"canary"` | `canary` for debug builds, which the version in the window's corner shows as `-canary`. |
 | `platform` | `"windows"` \| `"macos"` | `macos` on macOS, otherwise `windows`. |
 | `widgetsPath` | `string` | The installed widgets folder. |
 | `logsPath` | `string` | The log folder, or empty when logging didn't start. |
@@ -176,6 +196,7 @@ source of truth the interface renders from, and it contains no secrets.
 | `settings` | `Settings` | The editable settings. See below. |
 | `recentPlaces` | `RecentPlace[]` | Up to five `{ placeId, name? }`, newest first. |
 | `safeMode` | `boolean` | Widgets are off for this session. |
+| `popouts` | `string[]` | IDs of widgets open in their own window. |
 
 ### `Account`
 
@@ -192,12 +213,12 @@ and adds presence.
 | `addedAt` | `number` | Unix **seconds**. |
 | `lastPlayedAt` | `number \| null` | Unix seconds of the last manual join. |
 | `playCount` | `number` | Manual joins. Sent by Rust but not declared in `types.ts`. |
-| `placeId` | `string \| null` | Place override. |
+| `placeId` | `string \| null` | Place override: a place ID, or `@` and a user ID to join that player. |
 | `lastPlaceId` | `string \| null` | Place of the last manual join. |
 | `pinned` | `boolean` | Whether the account shows on the dashboard. |
 | `presence` | `"offline"` \| `"playing"` \| `"warning"` | `playing` covers in game and in Studio. `warning` covers online-but-not-in-game, unknown, and "presence couldn't be fetched". |
 | `inStudio` | `boolean?` | `true` while the account is in Roblox Studio. The interface shows a hammer instead of the green dot. Omitted otherwise. |
-| `gameName` | `string?` | Game name, when **show game names** is on and the account is in game. In Studio it's `Studio - <place>`, as on roblox.com. Omitted otherwise. |
+| `gameName` | `string?` | Game name, when the account is in game. In Studio it's `Studio - <place>`, as on roblox.com. Omitted otherwise. |
 | `gamePlaceId` | `number?` | Place the account is in, when Roblox reveals it. Omitted otherwise. |
 | `sessionExpired` | `boolean` | Roblox no longer accepts the saved session, or none is stored. See [Expired sessions](/docs/app/accounts/#expired-sessions). |
 
@@ -234,8 +255,11 @@ read and write through `save_settings`.
 | `themeMode` | `"system"` \| `"light"` \| `"dark"` |
 | `showAvatars`, `compactMode` | `boolean` |
 | `sortOrder` | `"last_played"` \| `"alphabetical"` \| `"manual"` |
-| `placeId` | `string` |
-| `multiInstance`, `autoRejoin`, `openOnLaunch`, `runInBackground`, `minimizeOnJoin`, `showGameNames`, `notifyOnDrop`, `alwaysOnTop` | `boolean` |
+| `placeId` | `string`: a place ID, or `@` and a user ID |
+| `multiInstance`, `autoRejoin`, `openOnLaunch`, `runInBackground`, `askDestination`, `minimizeOnJoin`, `notifyOnDrop`, `alwaysOnTop`, `showAnimations`, `ignoreReducedMotion`, `reduceToasts`, `widgetsOpenInstalled` | `boolean` |
+| `friendsSource` | `"all"` \| `"pinned"` \| `"last_played"` |
+| `groups` | `AccountGroup[]`: `{ id, name, accountIds, pinned, placeId?, notes }` |
+| `tags` | `AccountTag[]`: `{ id, name, color, accountIds, games? }` |
 
 Widget-related settings (`disabledWidgets`, `widgetSettings`) and
 `recentPlaces` are deliberately absent. They change only through their dedicated commands, so a
@@ -246,9 +270,10 @@ Widget-related settings (`disabledWidgets`, `widgetSettings`) and
 <Steps>
 
 1. If the catalogue has never been loaded and there's no recorded error, download and verify it.
-   A failure is recorded in `catalogueError` rather than failing the command.
-2. Load settings. When **show game names** is on, name any unnamed recent places through the
-   Roblox universe and games APIs, saving the names and dropping places Roblox has no universe for.
+   A failure is recorded in `catalogueError` rather than failing the command. Later calls recheck
+   it in the background once it's 10 minutes old, or 30 seconds after a failure.
+2. Load settings. Name any unnamed recent places through the Roblox
+   universe and games APIs, saving the names and dropping places Roblox has no universe for.
 3. Load accounts and run `account_views`: fetch presence with the first session Roblox accepts,
    re-check hidden places with each account's own session, and look up game names.
 4. Discover installed widgets, summarizing valid ones and collecting load errors.
@@ -270,13 +295,15 @@ is slow. Storage errors fail the whole command; Roblox errors only degrade prese
 | Window focus | The `focus` event reloads the snapshot. |
 | After a mutation | Screens call `refresh()` (the same `load` function) after a successful command. |
 | After a join | `launch` calls `bridge.joinAccounts` and then reloads. |
-| Settings changes | `patchSettings(key, value)` updates the local snapshot immediately, then calls `saveSettings` with the full `Settings` object. On failure it shows a toast and reloads to undo the optimistic change. |
+| Settings changes | `patchSettings(key, value)` shows the change immediately, then calls `saveSettings` with the full `Settings` object. Saves run one at a time, and a load that finishes meanwhile keeps changes that aren't saved yet. On failure it shows a toast, undoes that change, and reloads. |
+| `widgets-changed` event | Rust sends it after the catalogue reloads, or when a development build reinstalls a widget. The snapshot reloads. |
 
 If the first load fails, the app shows "Toolblox failed to load. Does restarting it help?" with the
 error text and a **Retry** button.
 
-There's no push channel from Rust to React for app state. Background services such as auto-rejoin
-act on their own and the next poll, focus, or refresh picks up the result.
+Rust sends events for widget changes, open widget windows (`widget-popouts-changed`), and join
+progress (`join-progress`), but never app state itself. Background services such as auto-rejoin act
+on their own and the next poll, focus, or refresh picks up the result.
 
 Every render also calls `syncWidgetHost(state, { navigate, notify, refresh, join })` from
 `src/widgets/host.tsx`. That keeps the widget host's copy of the snapshot current and notifies
@@ -329,7 +356,7 @@ Each `bridge` method passes a demo function to `call`. In demo mode `call` retur
 `structuredClone(demo())`, so callers can't mutate the sample data by reference. The demo
 functions operate on an in-memory `demoState`:
 
-- five sample accounts with mixed presence, notes, and place overrides;
+- eight sample accounts with mixed presence, notes, and place overrides;
 - three installed widgets and six catalogue entries;
 - a `demoStores` map for `getWidgetStore` and `setWidgetStore`;
 - a fixed `demoLog` for `readLog`.
@@ -372,7 +399,7 @@ Several of its members are thin layers over the same state and commands describe
 | --- | --- |
 | `getState()`, `useAppState()`, `onStateChange(listener)` | The `AppState` snapshot passed in by `syncWidgetHost`. `getState` throws "Toolblox state isn't loaded yet." before the first load. |
 | `refresh()` | The app's `load`, which calls `get_app_state`. |
-| `join(accountIds)` | The app's `join`, including the default-place dialog, which ends in `join_accounts`. |
+| `join(accountIds)` | The app's `join`, including the destination search page, which ends in `join_accounts`. |
 | `navigate(route)`, `notify(message)` | App routing and the toast. |
 | `storage.get()`, `storage.set(value)` | `get_widget_store` and `set_widget_store` for this widget's ID. |
 | `log.debug/info/warn/error(message)` | `write_log` with this widget's ID. |

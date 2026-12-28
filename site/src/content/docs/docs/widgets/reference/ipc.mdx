@@ -224,9 +224,9 @@ Launches Roblox for one or more accounts.
 
 Each account joins its own place override, or the default place when it has none. Unlike
 [`toolblox.join`](/docs/widgets/reference/host-api/#join), there's no place prompt: an account
-with no place fails the request. Accounts launch one at a time, one second apart. A failed join
-ticket is retried up to three times, and each failure doubles the gap between launches, up to
-five seconds, for the rest of the batch. When the user has multiple instances turned on, the
+with no place fails the request. Accounts launch one at a time. The next launch waits until the
+previous account is in game, for up to 120 seconds. A failed join ticket is retried up to three
+times, with waits of one to five seconds. When the user has multiple instances turned on, the
 host prepares each launch the same way the app's own Join does. Each launch is recorded as the
 account's last play.
 
@@ -402,9 +402,8 @@ Stops a running process.
 - **Errors:** `Couldn't stop the widget process.`,
   `Couldn't finish stopping the widget process.`
 
-The host kills the process and waits for it to exit. The kill is immediate: the process gets no
-chance to clean up, so send it a shutdown message with `process.send` first if it needs one.
-Stopping a process that isn't running, or has already exited, succeeds.
+The host closes the process's standard input and waits up to two seconds for it to exit, then kills
+it. A process that needs to clean up should do so and exit when its input ends. Stopping a process that isn't running, or has already exited, succeeds.
 
 ## Process lifecycle
 
@@ -439,7 +438,7 @@ Under `widget:<id>`, the host logs:
 | `<id>: <line>` for each of the first 200 standard error lines of each start | `warn` |
 | `<id>: further error output isn't logged` after the 200th | `warn` |
 | `Process <id> closed its output` | `info` |
-| `Stopped process <id>`, when a running process is killed | `info` |
+| `Stopped process <id>`, when a running process is stopped | `info` |
 
 Standard error lines after the 200th still reach the widget through `process.poll`.
 

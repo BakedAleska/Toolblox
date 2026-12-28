@@ -23,7 +23,8 @@ and [`src/screens/Dashboard.tsx`](https://github.com/BakedAleska/Toolblox/blob/m
 ┌──────────────┬───────────────────────────────────────────────────────────┐
 │ Sidebar      │ /accounts                                                 │
 │              │ ┌───────────────────────────────────────────────────────┐ │
-│ Dashboard    │ │ Accounts  [accounts.toolbar] [place field] [actions]  │ │
+│ Dashboard    │ │ Accounts                                    [actions] │ │
+│              │ │ [accounts.toolbar] [search] [destination] [Add]       │ │
 │ Accounts     │ └───────────────────────────────────────────────────────┘ │
 │ Widgets      │ ┌───────────────────────────────────────────────────────┐ │
 │ Settings     │ │ (avatar) Name  @user  [place] [presence]      [Join]  │ │
@@ -31,10 +32,10 @@ and [`src/screens/Dashboard.tsx`](https://github.com/BakedAleska/Toolblox/blob/m
 │ Widgets      │ │          notes                                        │ │
 │  My widget   │ └───────────────────────────────────────────────────────┘ │
 │              │                                                           │
-│ GitHub v0.2  │ /  (Dashboard)                                            │
+│              │ /  (Dashboard)                                            │
 │[sidebar.     │  hero                                                     │
-│   footer]    │  [Accounts] [In game] [Widgets enabled] [dashboard.stats] │
-└──────────────┤  Recently played                                          │
+│   footer]    │  [dashboard.stats]                                        │
+└──────────────┤  Pinned, online friends, issues                           │
                │  [dashboard.sections]                                     │
                │  dashboard.html frames, one section per widget            │
                └───────────────────────────────────────────────────────────┘
@@ -44,16 +45,16 @@ and [`src/screens/Dashboard.tsx`](https://github.com/BakedAleska/Toolblox/blob/m
 
 | Slot | Props | Placement | Wrapper |
 | --- | --- | --- | --- |
-| `accounts.row` | `{ account: Account }` | Under each account's name on the Accounts page, above the notes field. Rendered once per account row. | `<div class="mt-1 flex flex-wrap items-center gap-1.5">` around all contributions for that row. |
-| `accounts.toolbar` | `{}` | Start of the Accounts page header actions, before the default place field. | None. Contributions sit directly in the header's flex row. |
+| `accounts.row` | `{ account: Account }` | Under each account's name on the Accounts page, above the notes field. Rendered once per account row. | `<div class="mt-1 flex flex-wrap items-center gap-2">` around all contributions for that row. |
+| `accounts.toolbar` | `{}` | Start of the toolbar under the Accounts page header, before the search field. | None. Contributions sit directly in the toolbar's flex row. |
 | `accounts.selection` | `{}` | The Accounts selection bar, shown while selecting accounts, after **Join selected**. Added in 0.5.2. | None. Contributions sit in the bar's flex row. |
-| `dashboard.stats` | `{}` | After the three built-in Dashboard stat tiles (Accounts, In game, Widgets enabled), in the same grid. | None. Each contribution is a grid item. |
-| `dashboard.sections` | `{}` | Below the Dashboard stats and the Recently played list, above the `dashboard.html` frames. | `<div class="flex flex-col gap-4">` around all contributions. |
-| `sidebar.footer` | `{ collapsed: boolean }` | Bottom of the sidebar, below the GitHub link and version. | None. |
+| `dashboard.stats` | `{}` | Below the Dashboard's **Continue as** card. | A grid around all contributions. Each one is a grid item. |
+| `dashboard.sections` | `{}` | Below the Dashboard's online friends and issues, above the `dashboard.html` frames. | `<div class="flex flex-col gap-4">` around all contributions. |
+| `sidebar.footer` | `{ collapsed: boolean }` | Bottom of the sidebar. | None. |
 | `page.topbar` | `{}` | The header of the contributing widget's own page, before the theme and window buttons, in the main window and in the widget's own window. Only the page's own widget's contributions render. | None. Contributions sit in the header's flex row. |
 
 Outside `page.topbar`, Toolblox wraps each contribution in a `relative` element and puts the
-`ui.FromWidget` mark at its top-right corner. The wrapper is `block` in `dashboard.stats` and
+`ui.FromWidget` mark after its content in `accounts.row` and at its top-right corner elsewhere. The wrapper is `block` in `dashboard.stats` and
 `dashboard.sections`, and `inline-flex` elsewhere. A contribution that renders nothing shows no mark.
 
 ### `accounts.row`
@@ -72,8 +73,8 @@ toolblox.addToSlot("accounts.row", ({ account }) =>
 
 ### `accounts.toolbar`
 
-Sits in the Accounts page header, which is a single row 56 px tall shared with the page title,
-the default place field, and the page's own actions. Contribute compact controls such as an
+Sits in the toolbar under the Accounts page header, a row that wraps, shared with the search field,
+the destination button, and **Add**. Contribute compact controls such as an
 `IconButton` or a small `Button`:
 
 ```js
@@ -83,9 +84,9 @@ toolblox.addToSlot("accounts.toolbar", () =>
 
 ### `dashboard.stats`
 
-Each contribution becomes one cell of the stat grid, which uses
-`grid-template-columns: repeat(auto-fit, minmax(170px, 1fr))` with 12 px gaps. Use `ui.StatTile`
-to match the built-in tiles, or render your own element of similar height:
+Each contribution becomes one cell of a grid that uses
+`grid-template-columns: repeat(auto-fit, minmax(120px, 1fr))`. The Dashboard has no stat tiles of its
+own. Use `ui.StatTile`, or render your own element of similar height:
 
 ```js
 toolblox.addToSlot("dashboard.stats", () =>
@@ -95,7 +96,7 @@ toolblox.addToSlot("dashboard.stats", () =>
 ### `dashboard.sections`
 
 Full-width sections stacked with 16 px gaps. The usual pattern is a `SectionTitle` over a
-`Panel`, matching the Recently played section above it:
+`Panel`:
 
 ```js
 toolblox.addToSlot("dashboard.sections", () =>
@@ -182,12 +183,12 @@ Every installed widget gets two routes and a sidebar entry, whether or not it re
 
 ### `/widgets/<id>`
 
-The sidebar's widget entry opens this route. The entry shows the widget's name and is disabled
-while the widget is disabled. The page renders, in order of precedence:
+The sidebar's widget entry opens this route. The entry shows the widget's name. While the
+widget is disabled, selecting the entry asks to enable it. The page renders, in order of precedence:
 
 1. The component from `registerPage`, inside an error boundary.
 2. Otherwise, the `index.html` frame when the manifest declares `entry`.
-3. Otherwise, an empty state: **No page**, "This widget adds features to other parts of Toolblox."
+3. Otherwise, an empty state: **No widget page**.
 
 The host wraps the page in the standard screen layout: a sticky 56 px header with the widget's
 name, the widget's `page.topbar` entries, a settings button when the widget has a Settings tab,
@@ -201,14 +202,12 @@ frame grow to fill the window height. A registered page is a child of that colum
 Opens Settings on the widget's tab, named after the widget. It's reached from **Settings** in the
 menu that right-clicking the widget opens, in the sidebar or on the Widgets page, and in the
 card's **More actions** menu. The tab appears when the widget is enabled and any of these is true:
-the manifest declares `settingsEntry`, the manifest declares at least one process, the widget
-registered a settings component, or the widget is in its own window. The tab renders, top to
-bottom:
+the manifest declares `settingsEntry`, the widget registered a settings component, or the widget is
+in its own window. The tab renders the first of these that applies:
 
-1. The component from `registerSettings`, inside an error boundary.
-2. The `settings.html` frame when the manifest declares `settingsEntry`.
-While the widget is in its own window, both are replaced by a **Show window** button,
-because the widget's module runs in that window.
+1. A **Show window** button while the widget is in its own window, because its module runs there.
+2. The component from `registerSettings`, inside an error boundary.
+3. The `settings.html` frame.
 
 ### Unavailable routes
 

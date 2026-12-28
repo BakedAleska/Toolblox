@@ -319,7 +319,7 @@ Almost everything above is compiled only into release builds (`#[cfg(not(debug_a
 | Data folder | `TOOLBLOX_DATA_DIR` overrides the location when set. | Always the platform data folder. |
 | Autostart reconciliation at startup | Skipped. | The launch-at-login registration is corrected to match the `openOnLaunch` setting. |
 | Log level for Toolblox targets | `Debug` | `Info` |
-| Widget catalogue without `TOOLBLOX_CATALOGUE_URL` | Empty catalogue. | Catalogue error shown. |
+| Widget catalogue without `TOOLBLOX_CATALOGUE_URL` | Lists the repository's `widgets/` and `examples/` folders. | Catalogue error shown. |
 
 The interface also has a **demo mode** (`npm run demo`, or any browser build without the Tauri
 runtime) where `bridge.ts` never calls the host. In demo mode, Settings shows **Update** and
@@ -351,9 +351,9 @@ unofficial release build can't silently run without update enforcement.
 <Steps>
 
 1. **Release workflow** ([`release.yml`](https://github.com/BakedAleska/Toolblox/blob/main/.github/workflows/release.yml)).
-   Run manually on `main` with a version. It sets the version everywhere, runs `npm run check`,
-   `npm test`, and `cargo test`, then builds the NSIS installer on Windows and the universal macOS
-   app on macOS with the endpoint and keys above. It publishes `Toolblox-Setup.exe`,
+   Run manually on `main` with a version. It sets the version everywhere and builds the NSIS installer on Windows and the universal macOS
+   app on macOS with the endpoint and keys above. Once CI has passed on the
+   same commit, it publishes `Toolblox-Setup.exe`,
    `Toolblox-Setup.exe.sig` (the updater signature), `Toolblox-Update.exe` (identical bytes, used
    by updates so the download count of the setup file counts manual downloads only),
    `Toolblox.dmg`, `Toolblox.app.tar.gz` and its `.sig`, `THIRD-PARTY-NOTICES.txt`, and
@@ -436,8 +436,7 @@ doesn't change until the next launch.
 ### What widgets see
 
 Widget modules are loaded only from `getAppState` data, which isn't requested until the phase is
-`ready`, and the services task in `lib.rs` waits on `startup::wait_until_ready` (a 250 ms poll)
-before starting widget processes marked to start on launch. A widget can therefore assume the
+`ready`. A widget can therefore assume the
 installed build is the current verified release.
 For startup ordering of widget modules and processes, see
 [Logs and failures](/docs/widgets/reference/logs-and-failures/) and

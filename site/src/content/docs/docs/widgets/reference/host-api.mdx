@@ -49,16 +49,19 @@ export function deactivate() {
           │
           ├── widget no longer enabled, installed, or has no module ──► unload(id)
           │
+          ├── module URL changed ──────► unload(id), then load it again
+          │
           └── enabled module not yet loaded
                   │
                   ├─ open_widget(id, "module")     → session with every permission
-                  ├─ import(moduleUrl)             → widget://…/<id>/main.js
+                  ├─ import(moduleUrl)             → widget://…/<id>/main.js?v=<tag>
                   ├─ activate(toolblox)            → awaited
                   └─ on any throw: log "Module failed to load: …", mark the card "Failed to load"
 
  unload(id)
    1. deactivate()                 errors are logged as "Deactivate failed: …"
    2. every tracked disposer runs  pages, settings, screens, slots, styles, listeners
+      and shared values are removed
    3. the IPC session is closed
    4. the load error is cleared
 ```
@@ -85,9 +88,9 @@ The browser imports each module URL once per page load. Disabling and re-enablin
 `activate` again on the same module instance, so top-level variables keep their values. Keep
 per-activation state inside `activate`, or reset it in `deactivate`.
 
-The module URL is `<origin>/<id>/main.js` and doesn't include the version. After an in-app update,
-the URL and enabled state don't change, so the running session keeps the previously loaded code.
-The new version's `main.js` runs the next time Toolblox starts.
+The module URL is `<origin>/<id>/main.js?v=<tag>`, where the tag comes from the installed package's
+hash. An in-app update changes it, so the old module is unloaded and the new code runs without a
+restart. An unpacked folder's tag never changes, so reload the window to load edited code.
 </Aside>
 
 ### Cleanup
@@ -96,8 +99,8 @@ Every registration method returns a disposer function. Calling it removes that r
 re-renders the app. Toolblox also records every disposer per widget and runs them all when the
 widget unloads, so a widget that only uses tracked registrations needs no `deactivate`.
 
-Tracked: `onStateChange`, `replaceScreen`, `registerPage`, `registerSettings`, `addToSlot`, and
-`addStyles`.
+Tracked: `onStateChange`, `replaceScreen`, `registerPage`, `registerSettings`, `addToSlot`,
+`addStyles`, and `share.subscribe`.
 
 Not tracked, so clean these up in `deactivate`: timers, `window` or `document` event listeners,
 DOM nodes created outside React, `fetch`-like work in flight, and anything else the widget starts
@@ -200,6 +203,8 @@ component references the app renders, built on [Base UI](https://base-ui.com/) i
 
 | Component | Source | Notes |
 | --- | --- | --- |
+| `AccountCard` | `src/shared.tsx` | `{ account, showAvatar, avatarClassName?, nameClassName?, leading?, eyebrow?, inline?, children?, actions?, className? }`. The account card the app's own lists use. |
+| `AccountName` | `src/shared.tsx` | `{ account, className? }`. The account's name, cut to fit. |
 | `Avatar` | `src/shared.tsx` | `{ account, className? }`. Round avatar with a presence dot when the account isn't offline. |
 | `Badge` | `src/components/ui/badge.tsx` | `variant`: `default`, `secondary`, `destructive`, `outline`, `ghost`, `link`. |
 | `Button` | `src/components/ui/button.tsx` | `variant`: `default`, `outline`, `secondary`, `ghost`, `destructive`, `link`. `size`: `default`, `xs`, `sm`, `lg`, `icon`, `icon-xs`, `icon-sm`, `icon-lg`. |
@@ -207,16 +212,19 @@ component references the app renders, built on [Base UI](https://base-ui.com/) i
 | `ChoiceRow` | `src/shared.tsx` | `{ title, description?, value, options: { value, label }[], change }`. A settings row with a segmented choice. |
 | `DropdownMenu`, `DropdownMenuContent`, `DropdownMenuItem`, `DropdownMenuSeparator`, `DropdownMenuTrigger` | `src/components/ui/dropdown-menu.tsx` | Base UI menu parts. |
 | `EmptyState` | `src/shared.tsx` | `{ icon, title, text?, action? }`. |
+| `FromWidget` | `src/widgets/host.tsx` | `{ name, className? }`. The mark for anything another widget adds. Toolblox already puts it on slot contributions outside `page.topbar`. |
 | `IconButton` | `src/shared.tsx` | `{ label, ...Button props }`. Icon-only button with a tooltip and `aria-label`. |
 | `Input` | `src/components/ui/input.tsx` | Native `<input>` props. |
 | `Modal` | `src/shared.tsx` | `{ open, close, title, description?, action, submit, busy?, disabled?, danger?, size, scale?, children? }`. `size` is `portrait` (1:1) for forms and lists, or `landscape` for short messages. `scale` defaults to `small` in widgets. |
 | `PopoutButton` | `src/widgets/host.tsx` | No props. A topbar entry for `page.topbar` that opens the widget's page in its own window, or returns it to the main window. Renders nothing outside the widget's page. |
-| `Panel` | `src/shared.tsx` | `<div>` props. The app's 12 px rounded, hairline-ringed surface. Add `divide-y` for row groups. |
+| `Panel` | `src/shared.tsx` | `<div>` props. The app's 9 px rounded, hairline-ringed surface. Add `divide-y` for row groups. |
 | `Group` | `src/shared.tsx` | `{ title, action?, children }`. A titled section of related settings. Wrap its rows in a `Panel`. |
 | `SectionTitle` | `src/shared.tsx` | `{ children, action? }`. The small heading above a group. |
+| `SettingRow` | `src/shared.tsx` | `{ title, description?, control }`. A settings row with any control. `control` receives the label and description IDs. |
 | `Spinner` | `src/shared.tsx` | `{ className? }`. |
 | `StatTile` | `src/shared.tsx` | `{ icon, label, value, onClick? }`. Matches the Dashboard stat tiles. |
 | `Switch` | `src/components/ui/switch.tsx` | Base UI switch root props, such as `checked` and `onCheckedChange`. |
+| `system` | `src/widgets/kit.tsx` | The control-surface style for system widgets: `Console`, `PowerButton`, `Split`, `Tiles`, `Tile`, `LabelButton`, `TileRow`, `Stepper`, `Segmented`, `Keycap`, `AddButton`, `RemoveButton`, `SelectButton`, and the `usePopout` hook. |
 | `SwitchRow` | `src/shared.tsx` | `{ title, description?, checked, change }`. A labelled settings row with a switch. |
 | `SliderRow` | `src/shared.tsx` | `{ title, description?, value, min, max, step?, unit?, change }`. A labelled settings row with a slider and its current value. |
 | `Tabs`, `TabsContent`, `TabsList`, `TabsTrigger` | `src/components/ui/tabs.tsx` | Base UI tabs parts. |
@@ -270,16 +278,19 @@ modules load only after state arrives.
 | `settings` | `Settings` | The app's settings, without widget data. |
 | `recentPlaces` | `{ placeId, name? }[]` | Recently used places. |
 | `safeMode` | `boolean` | Whether this session runs without widgets. |
+| `popouts` | `string[]` | IDs of widgets open in their own window. |
 
 Each `Account` has `id` (Roblox user ID), `name`, `displayName`, `avatarUrl?`, `notes`, `addedAt`,
 `lastPlayedAt?`, `presence` (`"offline"`, `"playing"`, or `"warning"` when status couldn't be
-read), `gameName?`, `gamePlaceId?`, `placeId?` (the account's place override), and
-`lastPlaceId?`. Accounts carry display data and IDs only. No account field holds a session
+read), `gameName?`, `gamePlaceId?`, `placeId?` (the account's place override: a place ID, or
+`@` and a user ID), `lastPlaceId?`, `gameNotes?` (notes by place ID), `pinned?`, `sessionExpired?`,
+and `inStudio?`. Accounts carry display data and IDs only. No account field holds a session
 cookie, and no host method returns one.
 
 The `Settings` fields are `sidebarPosition`, `themeMode`, `showAvatars`, `compactMode`,
 `sortOrder`, `placeId`, `multiInstance`, `autoRejoin`, `openOnLaunch`, `runInBackground`,
-`minimizeOnJoin`, `showGameNames`, `notifyOnDrop`, and `alwaysOnTop`.
+`askDestination`, `minimizeOnJoin`, `notifyOnDrop`, `alwaysOnTop`, `showAnimations`,
+`ignoreReducedMotion`, `reduceToasts`, `friendsSource`, `widgetsOpenInstalled`, `groups`, and `tags`.
 
 The app reloads state every 60 seconds, when the window gains focus, and after most actions.
 
@@ -333,8 +344,8 @@ toolblox.onStateChange((state) => {
 navigate(route: AppRoute): void
 ```
 
-Changes the route. `AppRoute` is `"/"`, `"/accounts"`, `"/widgets"`, `"/settings"`, or any
-`` `/widgets/${string}` `` path, such as this widget's page or settings page. The route is stored
+Changes the route. `AppRoute` is `"/"`, `"/accounts"`, `"/widgets"`, `"/settings"`, one of the
+pages under Accounts and Settings listed in `src/types.ts`, or any `` `/widgets/${string}` `` path, such as this widget's page or settings page. The route is stored
 in the URL hash.
 
 ```js
@@ -347,8 +358,9 @@ toolblox.navigate(`/widgets/${toolblox.widget.id}/settings`);
 notify(message: string, kind?: "success" | "error" | "warning" | "info"): void
 ```
 
-Shows a toast in the bottom corner of the window away from the sidebar for four seconds. Up to three show at once,
-newest at the bottom. The message's first sentence becomes the toast's title and the rest its
+Shows a toast in the bottom corner of the window away from the sidebar for four seconds. An
+error stays until it's dismissed. Up to three show at once, newest at the top. While the mini window
+is open, messages are system notifications instead. The message's first sentence becomes the toast's title and the rest its
 description. Without `kind`, a message with a question is an error, because error messages end
 with a recovery question, and any other message is a success. Each kind has its own icon.
 
@@ -383,8 +395,10 @@ join(accountIds: number[]): void
 ```
 
 Runs the same Join flow as the app's own buttons. When no default place is set and one of the
-accounts has no place override, it first opens the place prompt (with recent places) and saves
-the result as the default place. Then it launches each account in turn and reloads state. Failures
+accounts has no place override, it opens the destination search page instead of joining. The chosen
+destination becomes the default, and the join has to be started again. With **Ask destination on each
+join** on, it opens that page first and joins the chosen destination. Otherwise it launches each
+account in turn and reloads state. Failures
 appear as a toast. It returns immediately and doesn't report the outcome.
 
 For a promise that settles when every launch finishes, with no prompt, use

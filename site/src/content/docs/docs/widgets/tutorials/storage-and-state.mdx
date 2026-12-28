@@ -440,8 +440,8 @@ toolblox.notify(`Back in stock: ${restocked.map((item) => item.name).join(", ")}
 ```
 
 `notify(message)` shows the app's toast, the same one Toolblox uses for "Log copied." and errors, at the
-bottom of the window for four seconds. A newer message replaces the current one. It's an in-app
-message, not a system notification, so it isn't seen while the window is hidden in the tray. Keep
+bottom of the window for four seconds, with up to three at once. It's an in-app message, so it isn't
+seen while the window is hidden in the tray, except in mini mode, which uses system notifications. Keep
 messages to one short sentence, and offer an off switch for anything that repeats, as **Restock
 alerts** does.
 
@@ -453,10 +453,10 @@ toolblox.join(ready.map(({ account }) => account.id));
 
 `toolblox.join(accountIds)` runs the same flow as the Join buttons in Toolblox:
 
-1. If any account has no place of its own and no default place is set, it asks the user for one
-   with the place dialog, then saves it as the default.
-2. It launches each account at its own place, or the default place, one after another with at least
-   a second between launches.
+1. If any account has no place of its own and no default place is set, it opens the destination search
+   page and doesn't join. The user chooses a default there, then starts the join again.
+2. It launches each account at its own place, or the default place, one after another. Each launch
+   waits until the previous account is in game, for up to 120 seconds.
 3. If a launch fails, it shows "Join failed. Is Roblox installed and the account signed in?" with
    the reason. After a successful launch it reloads app state, and minimizes the window when the
    user's **Minimize on join** setting is on.
@@ -466,7 +466,7 @@ you want.
 
 The `roblox.join` IPC method, `request("roblox.join", { accountIds })`, skips the interface flow: it
 never asks for a place, it fails with "No place is set to join. Can you set one on the Accounts
-screen?" when there isn't one, and it resolves or rejects so your code can handle the result. Use
+page?" when there isn't one, and it resolves or rejects so your code can handle the result. Use
 it for flows that report their own results. Both record the join as the account's last play;
 only `toolblox.join` minimizes the window.
 

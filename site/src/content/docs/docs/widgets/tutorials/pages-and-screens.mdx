@@ -235,7 +235,7 @@ Things worth copying from this page:
   rather than relying on a coloured dot.
 - **Use `toolblox.join`, not a direct IPC join, for buttons.** `join(accountIds)` runs the same flow
   as the core Join buttons: when neither the account nor the app has a place set, it asks for one,
-  then launches the accounts with a short gap between them and shows a toast if launching fails.
+  then launches the accounts one after another and shows a toast if launching fails.
 - **Handle the empty case.** `ui.EmptyState` with an action button matches the empty states on the
   core screens.
 

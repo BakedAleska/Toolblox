@@ -58,8 +58,8 @@ npm run tauri dev
 interface. Debug builds differ from release builds in three ways that matter here:
 
 - They skip the startup update check, so the app opens straight away.
-- They report the `canary` channel, which shows the widgets folder at the bottom of the Widgets
-  page and a `-canary` suffix on the version in the sidebar.
+- They report the `canary` channel, which adds a `-canary` suffix to the version in the window's
+  corner.
 - They accept widget folders without the `.installed.json` record that catalogue installs write.
   A release build rejects such a folder with "Widget … is missing install metadata."
 
@@ -77,9 +77,8 @@ Widgets live in the `widgets` folder inside the Toolblox data folder:
 | Windows | `%LOCALAPPDATA%\Toolblox\widgets` |
 | macOS | `~/Library/Application Support/Toolblox/widgets` |
 
-In a development build you don't need to remember this: open **Widgets** in the sidebar and scroll
-to the bottom. A panel reads "Development builds also load unpacked widgets from this folder." with
-the exact path and a copy button.
+To open the data folder from Toolblox, select **Open app folder** in the header of
+**Settings > About**.
 
 Debug builds also honour the `TOOLBLOX_DATA_DIR` environment variable. When it's set, Toolblox
 uses that folder as its data folder, so widgets live in `$TOOLBLOX_DATA_DIR/widgets`. This is
@@ -297,7 +296,7 @@ renamed to match.
 ## Read the logs
 
 Toolblox writes one log for the app and its widgets: `logs/toolblox.log` in the data folder,
-rotated at 1 MB with three older files kept. To read it, open **Settings**, find **Diagnostics**,
+rotated at 1 MB with three older files kept. To read it, open **Settings > About**
 and select **View** next to **Logs**. The page shows the whole log, newest first; **Copy** copies it
 and **Open folder** opens the log folder.
 
@@ -357,9 +356,8 @@ app unusable. Safe mode starts Toolblox with every widget off for one session:
 - **From the data folder**, create an empty file named `safe-mode-next-launch` in the data folder,
   then start Toolblox. It deletes the file as it reads it.
 
-In safe mode a banner reads "Safe mode. Widgets are off for this session." No module is imported,
-`open_widget` refuses every surface, and no widget processes start with the app. The Widgets page
-still works, so you can turn the broken widget off, then select **Restart normally**.
+In safe mode a banner reads "Safe mode is on. Widgets and the custom theme are disabled for this
+session." No module is imported and `open_widget` refuses every surface. The Widgets page still works, so you can turn the broken widget off, then select **Restart normally**.
 
 While developing you can also hide a widget from Toolblox without deleting it: rename its folder so
 it starts with a dot, such as `.hello_world`. Discovery skips hidden folders.

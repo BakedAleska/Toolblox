@@ -228,7 +228,7 @@ and [`.github/workflows/pages.yml`](https://github.com/BakedAleska/Toolblox/blob
 
 Development builds without a catalogue URL build their catalogue from the working tree's
 `widgets/` and `examples/` folders instead of downloading it, so a widget can be tested through the
-Catalogue section before anything is committed. Toolblox rebuilds it on every state load, so edits
+Catalogue section before anything is committed. Toolblox checks for changes on every state load, so edits
 and version bumps show up when the window regains focus.
 
 Each folder is packaged in memory and installed through the same checks as a downloaded package:

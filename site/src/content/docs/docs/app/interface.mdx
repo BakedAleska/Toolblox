@@ -179,9 +179,8 @@ The main shell is a horizontal flex container inside a `TooltipProvider` with a 
 │  ── Widgets  │                                            │
 │  widget A    │                                            │
 │  widget B    │                          ┌───────────────┐ │
-│  GitHub vX   │                          │ toast         │ │
-│  sidebar.    │                          └───────────────┘ │
-│  footer slot │                                            │
+│  sidebar.    │                          │ toast         │ │
+│  footer slot │                          └───────────────┘ │
 └──────────────┴────────────────────────────────────────────┘
        PlaceDialog and ConfirmDialog portal over everything
 ```
@@ -264,9 +263,10 @@ details are in [Accounts](/docs/app/accounts/).
 
 ### Settings writes
 
-`patchSettings(key, value)` builds a new `Settings` object, applies it to local state immediately,
-and sends the whole object to `bridge.saveSettings`. If saving fails it shows "The setting wasn't
-saved. Does retrying help?" and reloads the state from Rust, which reverts the optimistic change.
+`patchSettings(key, value)` applies the change to local state immediately, then sends the whole
+`Settings` object to `bridge.saveSettings` after any earlier saves finish. It resolves to whether the
+change was saved. If saving fails it shows "The setting wasn't saved. Does retrying help?", undoes
+that change, and reloads the state from Rust.
 
 ### ScreenProps
 
@@ -282,7 +282,7 @@ Every core screen receives the same props, defined in
 | `confirm` | `(request: ConfirmRequest) => void` | Opens ConfirmDialog. |
 | `join` | `(accountIds, placeId?) => void` | Launches accounts, asking for a place when needed. |
 | `askPlace` | `(request: PlaceRequest) => void` | Opens PlaceDialog. |
-| `patchSettings` | `(key, value) => Promise<void>` | Saves one setting optimistically. |
+| `patchSettings` | `(key, value) => Promise<boolean>` | Saves one setting optimistically. Resolves to whether it was saved. |
 
 Replacement screens registered by widgets are rendered with no props. They read state through
 `useAppState()` and act through the host API instead.
@@ -348,7 +348,7 @@ first of these that exists:
 3. An empty state: "No page. This widget adds features to other parts of Toolblox."
 
 The header shows a settings `IconButton` labelled "`name` settings" when the widget has an iframe
-settings page, can start on launch (declares processes), or registered a settings component.
+settings page, registered a settings component, or is in its own window.
 
 `/widgets/<id>/settings` opens `SettingsScreen` on the widget's tab. `WidgetSettingsTab` renders
 the `registerSettings` component inside a `WidgetBoundary`, or the iframe settings page
@@ -367,9 +367,6 @@ The `Sidebar` component in `App.tsx` is an `<aside aria-label="Main navigation">
 - When any widget is installed, a "Widgets" heading (a divider when collapsed) followed by one item
   per installed widget, using the `Puzzle` icon and routing to `/widgets/<id>`. Disabled widgets
   appear as disabled buttons.
-- When not collapsed, the version string `v<version>`, with `-canary` appended on the canary
-  channel. It scrolls sideways when it's wider than the sidebar. Its `title` says whether it's a
-  source checkout or a released build.
 - The `sidebar.footer` [slot](#slots-on-each-screen), which receives `{ collapsed }`.
 
 Each item is a `<button>` with `aria-label`, `aria-current="page"` on the active route, a
@@ -401,7 +398,7 @@ edge with `role="separator"`, `aria-orientation="vertical"`, `aria-valuemin`, `a
 - **Arrow keys** call `stepSidebarWidth`, which moves in 16 px steps, jumps straight between 56
   and 160, and caps at 320. Left and right swap meaning when the sidebar is on the right.
 
-When collapsed, labels and the version are hidden and tooltips take over. A widget contributing to
+When collapsed, labels are hidden and tooltips take over. A widget contributing to
 `sidebar.footer` should check `collapsed` and render an icon-sized variant.
 
 ## Screens
@@ -420,15 +417,17 @@ hairline of their own. Settings uses this for **Custom CSS** while the Themes ta
 
 ### Slots on each screen
 
-The five slots, defined by `SlotProps` in `host.tsx` and rendered with `WidgetSlot`:
+The slots, defined by `SlotProps` in `host.tsx` and rendered with `WidgetSlot`:
 
 | Slot | Screen | Position | Props | Wrapper |
 | --- | --- | --- | --- | --- |
-| `accounts.toolbar` | Accounts | First item in the header actions, before the place field | `{}` | None, inline in a flex row |
-| `accounts.row` | Accounts | Under each account's name line, above the notes | `{ account }` | `div.mt-1.flex.flex-wrap.items-center.gap-1.5` |
-| `dashboard.stats` | Dashboard | In the stat tile grid, after the three core tiles | `{}` | None, items are grid cells |
-| `dashboard.sections` | Dashboard | After **Recently played**, before iframe dashboard tiles | `{}` | `div.flex.flex-col.gap-4` |
-| `sidebar.footer` | Shell | Below the version | `{ collapsed }` | None |
+| `accounts.toolbar` | Accounts | Start of the toolbar under the header, before the search field | `{}` | None, inline in a flex row |
+| `accounts.row` | Accounts | Under each account's name line, above the notes | `{ account }` | `div.mt-1.flex.flex-wrap.items-center.gap-2` |
+| `accounts.selection` | Accounts | In the selection bar, after **Join selected** | `{}` | None, inline in a flex row |
+| `dashboard.stats` | Dashboard | Below the **Continue as** card | `{}` | A `repeat(auto-fit, minmax(120px, 1fr))` grid |
+| `dashboard.sections` | Dashboard | After online friends and issues, before iframe dashboard tiles | `{}` | `div.flex.flex-col.gap-4` |
+| `sidebar.footer` | Shell | Bottom of the sidebar | `{ collapsed }` | None |
+| `page.topbar` | The widget's own page | In the page header | `{}` | None |
 
 `WidgetSlot` renders nothing when no widget contributes, so wrappers don't leave empty gaps.
 Contributions are sorted by their `order` option, and each one renders inside its own
@@ -515,7 +514,6 @@ which widget IDs have an action in flight; `run()` adds the ID, runs the action,
 | Errors | One destructive `Panel` per string in `state.widgetErrors` (widgets that failed to load in Rust). |
 | Installed | A `repeat(auto-fill, minmax(240px, 1fr))` grid of cards. Each card has the logo or a `Puzzle` icon, name, version, description, a permissions sentence from `permissionSummary`, and an enable `Switch` (`bridge.setWidgetEnabled`). The footer has **Open** (disabled when the widget is off), "Failed to load" when the module threw during import or `activate`, **Update to v`x`** when `availableVersion` differs, and a menu with **Settings** and **Uninstall**. Update and uninstall confirm first; the update dialog lists the new version's permissions. |
 | Catalogue | Cards for `state.catalogue` with **Install**, which confirms with the requested permissions and calls `bridge.installWidget`. When `state.catalogueError` is set it shows "The catalogue couldn't be loaded. Is the connection working?" with **Retry** (`bridge.retryCatalogue`). |
-| Widgets folder | On the canary channel only, the unpacked widgets folder path with a copy button. |
 
 Permission labels come from `permissionLabels` in `shared.tsx`, for example `process.spawn` reads
 "run native code as the current user". See [Permissions](/docs/widgets/reference/permissions/) and
@@ -524,24 +522,26 @@ Permission labels come from `permissionLabels` in `shared.tsx`, for example `pro
 ### Settings
 
 [`src/screens/Settings.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Settings.tsx)
-uses `state`, `notify`, and `patchSettings`. It has three tabs, **General**, **Accounts**, and
-**Themes**, built
-from `Tabs`, each a stack of titled groups whose rows sit in one `Panel` with `divide-y`. It has no
+uses `state`, `notify`, and `patchSettings`. It has four tabs, **General**,
+**Accounts**, **Themes**, and **About**, plus one for each enabled widget with settings, built from `Tabs`, each a stack of titled groups whose rows sit in one `Panel` with `divide-y`. It has no
 slots and can't be replaced.
 
 | Tab | Group | Rows |
 | --- | --- | --- |
-| General | Appearance | Sidebar position (`left`/`right`) as a `ChoiceRow` |
-| General | Window | Launch at startup (`openOnLaunch`), Run in background (`runInBackground`, wording says menu bar on macOS and system tray on Windows), Always on top (`alwaysOnTop`) |
-| General | Diagnostics | Log: **View** opens `/settings/log`, a full-page view of the whole log, newest first (`bridge.readFullLog`), with **Refresh**, **Copy** (the whole log, oldest first), and **Open folder** (`bridge.openLogFolder`, disabled when `logsPath` is empty). Returning shows the General tab |
-| General | About | A **Legal** row with the Roblox disclaimer and the MIT License notice, linking the license, privacy policy, security policy, and third-party notices through `bridge.openExternal` |
-| Accounts | List | Sort order, Show avatars, Compact list, Show game names (`showGameNames`) |
-| Accounts | Joining | Minimize on join; Multiple instances (`multiInstance`) |
+| General | Interface | Show animations (`showAnimations`), Ignore system reduced motion (`ignoreReducedMotion`), Reduce toasts (`reduceToasts`), Open widgets at installed (`widgetsOpenInstalled`), Sidebar position (`left`/`right`) as a `ChoiceRow` |
+| General | Dashboard | Online friends (`friendsSource`) as a `ChoiceRow` |
+| General | Startup and window | Launch at startup (`openOnLaunch`), Run in background (`runInBackground`), Always on top (`alwaysOnTop`) |
+| General | Roblox | Close all clients (`bridge.closeAllClients`) |
+| Accounts | List | Sort order, Show avatars, Compact list |
+| Accounts | Joining | Ask destination on each join (`askDestination`), Minimize on join, Multiple instances (`multiInstance`) |
 | Accounts | Disconnects | Auto-rejoin, Disconnect notifications (`notifyOnDrop`) |
-| Themes | Theme | Mode (`system`/`light`/`dark`) as a `ChoiceRow`; **Import** and **Export** of the custom CSS as a `.css` file |
+| Themes | Theme | Mode (`system`/`light`/`dark`) as a `ChoiceRow` |
 | Themes | Colors | A color picker for each token, showing its current value including any the custom CSS sets. Picking a color writes the token to a `:root:not(.dark)` or `:root.dark` block in the custom CSS, for the mode the app is showing |
 | Themes | Style | Font (a menu of Geist, the system font, and fonts installed on both Windows and macOS), Text size (body text in points, 7 to 21, 10.5 by default), and Density (a `ChoiceRow`). Each writes one token to a `:root` block in the custom CSS |
-| Themes | Page header | A **Custom CSS** button in the header tools that opens `/settings/css`: a full-page editor for the theme itself, saved with **Apply**. It's also how background images are set. Returning shows the Themes tab |
+| Themes | Page header | **Import** and **Export** of the custom CSS as a `.css` file, and a **Custom CSS** button that opens `/settings/css`: a full-page editor for the theme itself, saved with **Apply**. It's also how background images are set. Returning shows the Themes tab |
+| About | About | **Changelog**, which opens `/settings/changelog`, and a **Legal** row with the Roblox disclaimer and the MIT License notice, linking the license, privacy policy, security policy, and third-party notices through `bridge.openExternal` |
+| About | Diagnostics | Logs: **View** opens `/settings/log`, a full-page view of the whole log, newest first (`bridge.readFullLog`), with a source filter, **Refresh**, **Copy** (the shown source, oldest first), and **Open folder** (`bridge.openLogFolder`, disabled when `logsPath` is empty) |
+| About | Page header | **Open app folder** (`bridge.openDataFolder`) |
 
 In the demo build, the About group also shows **Update** and **Failure** buttons that replay the
 startup screens with `previewUpdater`. The settings themselves are described in

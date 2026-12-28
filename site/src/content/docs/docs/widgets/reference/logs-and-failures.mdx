@@ -29,7 +29,7 @@ and [`src-tauri/src/lib.rs`](https://github.com/BakedAleska/Toolblox/blob/main/s
 | Rotation | When a write would take the file past 1,000,000 bytes, it's renamed to `toolblox.log.1`, older files shift to `.2` and `.3`, and the oldest is deleted. |
 | Kept | The current file plus three older ones. |
 
-**View** in **Settings > Diagnostics** opens the whole log, newest first, across the current and
+**View** in **Settings > About** opens the whole log, newest first, across the current and
 rotated files. **Copy** copies it to the clipboard, and **Open folder** opens the log folder in
 Explorer or Finder.
 
@@ -131,7 +131,7 @@ These records appear under `widget:<id>` without the widget writing anything:
 | `<id>: <line>` | `warn` | Each of the first 200 standard error lines per process start. |
 | `<id>: further error output isn't logged` | `warn` | After the 200th standard error line. |
 | `Process <id> closed its output` | `info` | A process closed standard output, usually because it exited. |
-| `Stopped process <id>` | `info` | A running process was killed. |
+| `Stopped process <id>` | `info` | A running process was stopped. |
 
 The host also logs widget events under its own targets:
 
@@ -195,10 +195,10 @@ Safe mode starts Toolblox for one session without loading any widget code.
 | Method | How |
 | --- | --- |
 | Command line | Start Toolblox with `--safe-mode`. |
+| Marker file | Create an empty file named `safe-mode-next-launch` in the data folder, then start Toolblox. |
 
-The marker is a file named `safe-mode-next-launch` in the data folder. Toolblox deletes it
-as it starts, so the session after a safe mode session loads widgets again. **Restart normally**
-on the safe mode banner restarts without the marker.
+Toolblox deletes the marker as it starts, so it applies to one session. **Restart normally** on the
+safe mode banner loads widgets again, including after a start with `--safe-mode`.
 
 ### What safe mode turns off
 
@@ -206,15 +206,15 @@ on the safe mode banner restarts without the marker.
 - `open_widget` refuses every surface, so no frame opens and no IPC session starts:
   `Widgets are off in safe mode. Can you restart Toolblox normally?`
 - Widget pages and widget settings pages show **Page unavailable**.
-- A banner reads "Safe mode. Widgets are off for this session." with a **Restart normally**
-  button.
+- A banner reads "Safe mode is on. Widgets and the custom theme are disabled for this session." with
+  a **Restart normally** button.
 
 The Widgets page still works in safe mode, so a user can disable, update, or uninstall the
 widget that caused the problem, and Settings still shows the log.
 
 <Aside title="Recovering from a broken widget">
 1. Quit Toolblox from the tray menu and start it again with `--safe-mode`.
-2. Open **Settings > Diagnostics** and look for `widget:<id>` errors.
+2. Open **Settings > About**, view the logs, and look for `widget:<id>` errors.
 3. On the Widgets page, turn the failing widget off, update it, or uninstall it.
 4. Choose **Restart normally** on the banner.
 </Aside>

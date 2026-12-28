@@ -100,16 +100,23 @@ file has camelCase keys. See
 | `openOnLaunch` | `bool` | `false` | Launch Toolblox at login. |
 | `runInBackground` | `bool` | `true` | Closing the window hides to the tray. |
 | `minimizeOnJoin` | `bool` | `false` | Minimize the window after a manual join. |
-| `showGameNames` | `bool` | `true` | Look up and show game names for accounts in game. |
+| `askDestination` | `bool` | `false` | Open the destination picker on each join. |
+| `showAnimations` | `bool` | `true` | Play interface animations. |
+| `ignoreReducedMotion` | `bool` | `false` | Play animations when the system asks to reduce motion. |
+| `reduceToasts` | `bool` | `false` | Hide messages that confirm a finished action. |
+| `friendsSource` | `"all"` \| `"pinned"` \| `"last_played"` | `"pinned"` | Accounts whose online friends the dashboard lists. |
+| `widgetsOpenInstalled` | `bool` | `false` | Open the Widgets screen at installed widgets. |
+| `groups` | `Vec<AccountGroup>` | `[]` | Account groups. |
+| `tags` | `Vec<AccountTag>` | `[]` | Account tags. |
 | `notifyOnDrop` | `bool` | `false` | Notify when an account leaves a game. |
 | `alwaysOnTop` | `bool` | `false` | Keep the main window above others. |
 | `recentPlaces` | `Vec<RecentPlace>` | `[]` | Recently used places, newest first, at most `RECENT_PLACES_LIMIT` (5). Longer lists saved by older versions load and are trimmed. |
 | `extra` | flattened map | `{}` | Unknown fields, preserved on save. |
 
 A `RecentPlace` is `{ "placeId": String, "name": Option<String> }`. `name` is `null` until Toolblox
-looks it up and an empty string when Roblox has no name for the place. `Settings::validate`
-requires a valid `placeId` when it's non-empty, at most `RECENT_PLACES_LIMIT` (6) recent places,
-each with a valid place ID and a name of at most 100 characters, and valid widget IDs in
+looks it up. `Settings::validate`
+requires a valid `placeId` when it's non-empty, at most `MAX_RECENT_PLACES` (10) recent places,
+each with a valid place ID and a name of at most 100 characters, valid groups and tags, and valid widget IDs in
 `disabledWidgets` and the keys of `widgetSettings`.
 
 `Settings::remember_place` moves a place to the front of `recentPlaces`, keeping any name already
@@ -465,12 +472,12 @@ game or in Studio; zero IDs are dropped and the name is trimmed and capped at 10
 1. Try each account's session in list order until one is accepted. A `Rejected` status moves on to
    the next account; any other error (such as a network failure) stops trying. If none succeeds,
    every account shows `warning`.
-2. When **Show game names** is on, accounts that are in game but whose place Roblox hid from the
+2. Accounts that are in game but whose place Roblox hid from the
    first session are re-queried with their own session, which can see its own place.
 3. Universes of in-game accounts without a `lastLocation` name are looked up with
    `fetch_game_names`. That function never fails: network errors, bad statuses, and malformed JSON
    all return no names, because names are display-only. Only requested universe IDs are kept.
-4. Each `AccountView` gets `presence`, and when game names are on, `gameName` and `gamePlaceId`.
+4. Each `AccountView` gets `presence`, and `gameName` and `gamePlaceId` when known.
 
 </Steps>
 
@@ -486,9 +493,9 @@ feedback; Rust re-parses every value it receives.
 `Ok(None)` when Roblox answers `400` or `404`. Other failures are errors, so the `place_exists`
 command can distinguish "no such place" from "couldn't check".
 
-Recent places are named by `name_recent_places` during `get_app_state` when **Show game names** is
-on: for each recent place with no name, the universe is resolved and its name looked up. A place
-with no universe is saved with an empty name; a network failure leaves the name unset so the next
+Recent places are named by `name_recent_places` during `get_app_state`: for
+each recent place with no name, the universe is resolved and its name looked up. A place with no
+universe is removed from the list; a network failure leaves the name unset so the next
 refresh tries again.
 
 ### Errors and redaction
@@ -545,7 +552,7 @@ that URI to the operating system, which starts the installed Roblox client.
 3. the default place, `settings.place_id`.
 
 If none is set the join fails with "No place is set to join. Can you set one on the Accounts
-screen?". The interface usually prevents this: `join` in
+page?". The interface usually prevents this: `join` in
 [`App.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/App.tsx) checks whether any
 selected account lacks a place while no default is set, and if so opens the place search page
 instead of launching.

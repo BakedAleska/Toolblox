@@ -372,7 +372,7 @@ events from all of the widget's processes, never another widget's.
 6. **Reload and try it.** Reload the window and open **Cooldown Timers**. The status reads
    **Running** with the helper's version. Start a cooldown for an account: the Accounts page shows
    "Cooldown until …" under its name, and when it ends a toast reads "…'s cooldown ended." In
-   **Settings > Diagnostics**, the log shows the start and the helper's error output:
+   **Settings > About**, the log shows the start and the helper's error output:
 
    ```text
    2026-10-15T10:02:11.207Z INFO  widget:cooldown_timers: Started process timer-windows (pid 18244)
@@ -499,19 +499,18 @@ Rust owns widget processes, not the module. Whether one keeps running depends on
 
 | Event | The process |
 | --- | --- |
-| `process.stop` | Is killed and waited for. Stopping a missing or exited process succeeds. |
+| `process.stop` | Gets two seconds to exit after its input closes, then is killed. Stopping a missing or exited process succeeds. |
 | The widget is turned off | Is stopped by Toolblox. |
 | The widget is updated | Is stopped before the new version is installed. |
 | The widget is uninstalled | Is stopped before its folder is removed. |
-| Toolblox is quit from the tray | Is stopped, along with every other widget process. |
-| Toolblox exits any other way | Isn't guaranteed to be stopped, but its standard input closes when Toolblox ends. A helper that exits at end of input ends too. |
+| Toolblox quits or restarts | Is stopped, along with every other widget process. |
+| Toolblox crashes or is ended by the system | Isn't guaranteed to be stopped, but its standard input closes when Toolblox ends. A helper that exits at end of input ends too. |
 | The window reloads | Keeps running. The reloaded module can adopt it. |
 | The module's `deactivate` runs | Keeps running unless the widget stops it. |
 | The process exits by itself | Stays recorded as exited until the next `process.spawn`. |
 
-Stopping kills the process immediately: `TerminateProcess` on Windows and `SIGKILL` on macOS. The
-helper gets no chance to save state or clean up. When that matters, send a message that asks it to
-exit, as `stopWorker` does with `quit`, before calling `process.stop`. Toolblox only stops the
+Every stop closes the helper's standard input and waits up to two seconds before killing it, so a
+helper that exits at end of input can save state and clean up first. Toolblox only stops the
 process it started, so a helper that starts processes of its own must end them itself.
 
 `cleanup`, called from `deactivate`, clears the poll interval and asks Toolblox to stop the helper.

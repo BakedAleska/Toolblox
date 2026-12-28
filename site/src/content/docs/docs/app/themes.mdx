@@ -70,9 +70,9 @@ mode a declaration applies to:
 
 ### Color tokens
 
-Colors are written in any CSS color syntax. The color pickers convert the current value to a
-six-digit hexadecimal color for display, so transparency set in CSS isn't shown in the picker,
-although it's preserved in the theme until the picker changes that token.
+Colors are written in any CSS color syntax. The color pickers show the current value as a
+six-digit hexadecimal color, followed by its opacity when it's transparent. Picking a color keeps that
+opacity.
 
 | Tokens | Used for |
 | --- | --- |
@@ -87,6 +87,7 @@ although it's preserved in the theme until the picker changes that token.
 | `--overlay`, `--shadow` | The backdrop behind dialogs and the color of floating-layer shadows. |
 | `--sidebar`, `--sidebar-*` | The sidebar and its items. |
 | `--success`, `--warning`, `--destructive` | Status colors. The interface never conveys status by color alone, so these can be changed freely. |
+| `--tag-gray`, `--tag-red`, `--tag-orange`, `--tag-yellow`, `--tag-green`, `--tag-blue` | Account tags. |
 
 ### Style tokens
 

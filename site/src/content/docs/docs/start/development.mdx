@@ -51,12 +51,11 @@ Debug builds behave differently from installed releases in several deliberate wa
 | --- | --- | --- |
 | Startup update check | Skipped; startup goes straight to `ready` after preparing local data | Required; fails closed |
 | Data folder | `TOOLBLOX_DATA_DIR` when set, otherwise the normal folder | The normal folder |
-| Widget catalogue | Empty, unless `TOOLBLOX_CATALOGUE_URL` was set at compile time | Downloaded and verified |
+| Widget catalogue | The repository's `widgets/` and `examples/` folders, unless `TOOLBLOX_CATALOGUE_URL` was set at compile time | Downloaded and verified |
 | Unpacked widgets | Loaded without install metadata | Rejected: "missing install metadata" |
 | Log level for Toolblox and widget records | `Debug` and up | `Info` and up |
 | Launch at login | Not reconciled with settings at startup | Reconciled |
-| Channel shown in the sidebar | `v<version>-canary` | `v<version>` |
-| Widgets folder path on the Widgets screen | Shown | Hidden |
+| Version shown in the window's corner | `v<version>-canary` | `v<version>` |
 | Console window on Windows | Present under `tauri dev`; none in builds from `tauri build --debug`, including `npm run canary` | None |
 
 <Aside type="caution" title="Development builds use your real accounts by default">
@@ -102,15 +101,15 @@ What demo mode simulates:
 
 | Area | Simulation |
 | --- | --- |
-| Accounts | Five sample accounts covering in game (with and without a game name), a presence warning, a per-account place, and a new account. **Add account** appends a `demo_user_<n>`; notes, removal, reordering, and per-account places edit the sample list. |
+| Accounts | Eight sample accounts covering in game (with and without a game name), a presence warning, a per-account place, and a new account. **Add account** appends a `demo_user_<n>`; notes, removal, reordering, and per-account places edit the sample list. |
 | Joining | Updates `lastPlayedAt` and `lastPlaceId`. Nothing launches. |
 | Settings | Saved in memory. Setting a place adds it to recent places (five at most). |
 | Widgets | Three installed widgets with varied permissions, an available update, and a disabled widget. |
 | Catalogue | Six uninstalled entries. Installing moves an entry into the installed list. |
 | Widget storage | `storage.get/set` use an in-memory map. |
 | Widget sessions and IPC | `openWidget` returns a random session and `about:blank`; `request` always resolves with `null`. Iframe surfaces render blank. |
-| Log | Six sample lines in Settings > Diagnostics. `writeLog` prints to the browser console instead. |
-| Updater | Settings > About shows **Demo previews**: **Update** replays checking (2 seconds) then installing until 6 seconds, and **Failure** replays checking then the failure screen with **Retry** and **Quit**. |
+| Log | Sample lines in Settings > About. `writeLog` prints to the browser console instead. |
+| Updater | Settings > About shows **Startup update previews**: **Update** replays checking (2 seconds) then installing until 6 seconds, and **Failure** replays checking then the failure screen with **Retry** and **Quit**. |
 
 <Aside>
 Demo mode only changes the interface. In `npm run demo` the Rust host still starts normally:
@@ -128,7 +127,7 @@ opening one.
 
 ```sh
 npm run check        # tsc --noEmit over src
-npm test             # vitest run (src/logic.test.ts)
+npm test             # vitest run (src/**/*.test.ts)
 cd src-tauri
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
@@ -139,10 +138,9 @@ What each covers:
 
 - **`npm run check`** type-checks the interface with the strict settings in `tsconfig.json`,
   including unused locals and parameters.
-- **`npm test`** runs the Vitest suite in
-  [`src/logic.test.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/logic.test.ts):
-  relative times (accepting both seconds and milliseconds), account sorting, place ID
-  parsing, and sidebar width snapping and keyboard stepping.
+- **`npm test`** runs every `*.test.ts` file under `src`, including the helpers in
+  [`src/logic.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/logic.ts), theme editing,
+  changelog parsing, toasts, values shared between widgets, and the rule that styles use theme tokens.
 - **`cargo fmt --check`** and **`cargo clippy --all-targets -- -D warnings`** enforce formatting
   and treat every lint as an error, tests included.
 - **`cargo test`** runs the unit tests embedded in the Rust modules. Security-sensitive logic is
@@ -177,9 +175,8 @@ catalogue entry, or install record. This is how widgets are built and tested.
 
 1. Start a development build with `npm run tauri dev`, optionally with `TOOLBLOX_DATA_DIR` set.
 
-2. Open the **Widgets** screen. In development builds, a panel at the bottom reads "Development
-   builds also load unpacked widgets from this folder" and shows the path with a copy button. It's
-   `<data folder>/widgets`, which is `%LOCALAPPDATA%\Toolblox\widgets` on Windows and
+2. Open the widgets folder. **Open app folder** in the header of Settings > About opens the data
+   folder that holds it. It's `<data folder>/widgets`, which is `%LOCALAPPDATA%\Toolblox\widgets` on Windows and
    `~/Library/Application Support/Toolblox/widgets` on macOS unless `TOOLBLOX_DATA_DIR` is
    set. Toolblox creates the folder during startup.
 
@@ -232,12 +229,13 @@ How discovery works, from `discover_installed` and `read_installed` in
 
 ### Iterating on a module
 
-Module code is imported with a dynamic `import()` of its `widget:` URL when the widget is first
-seen enabled. Browsers cache ES modules by URL for the life of the page, so editing `main.js`
-doesn't take effect until the page reloads. Reload the window to pick up changes; the `widget:`
-protocol responds with `Cache-Control: no-store`, so the reload fetches fresh files. Disabling and
-re-enabling the widget unloads its contributions and calls `deactivate`, but re-importing the same
-URL in the same page returns the cached module.
+An installed widget from the repository's `widgets/` folder needs no reload. Development builds check
+that folder once a second, reinstall the widget when a file changes, and load the new module in
+every window. See [Packaging](/docs/widgets/publishing/packaging/#development-builds).
+
+An unpacked folder does need one. Its module URL stays the same, and browsers cache ES modules by URL
+for the life of the page, so editing `main.js` doesn't take effect until the window reloads. Disabling
+and re-enabling the widget calls `deactivate` and `activate` again, but on the cached module.
 
 Tauri enables the WebView developer tools in debug builds, which gives a console, the network and
 sources panels, and a reload command. Errors thrown by a module during import or `activate` are
@@ -257,10 +255,10 @@ There are three ways to enter it:
 | Command | `restart_app` with `safeMode: true`, which `bridge.restartApp(true)` calls. |
 | Marker file | Create an empty `safe-mode-next-launch` file in the data folder. |
 
-The tray item and `restart_app` both write the marker file and restart. On launch,
-`take_safe_mode` in [`lib.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/lib.rs)
-deletes the marker and enables safe mode if the marker existed or `--safe-mode` was passed. Because
-the marker is consumed, the following launch loads widgets again.
+On launch, `take_safe_mode` in
+[`lib.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/lib.rs) reads the marker and
+deletes it, so it applies to one launch. A marker containing `off` starts normally, even with
+`--safe-mode`, and any other content starts safe mode. `restart_app` writes `on` or `off`.
 
 With the Tauri CLI, arguments after a second `--` go to the app, so a dev session can also start in
 safe mode with:
@@ -277,9 +275,8 @@ In safe mode:
   registered.
 - `open_widget` fails with "Widgets are off in safe mode. Can you restart Toolblox normally?", and
   widget routes show **Page unavailable**.
-- Widget processes marked to start on launch don't start.
-- A banner reads "Safe mode. Widgets are off for this session." with a **Restart normally**
-  button, which calls `restart_app` with `safeMode: false`.
+- A banner reads "Safe mode is on. Widgets and the custom theme are disabled for this session."
+  with a **Restart normally** button, which calls `restart_app` with `safeMode: false`.
 
 Installed widgets still appear in the Widgets screen, so they can be disabled or uninstalled.
 
@@ -295,7 +292,7 @@ The data folder is resolved by `toolblox_data_root` in `lib.rs`:
 
 | Path under the data folder | Contents |
 | --- | --- |
-| `settings.json` | `Settings`, including disabled widgets, start-on-launch widgets, and each widget's `storage` value |
+| `settings.json` | `Settings`, including disabled widgets and each widget's `storage` value |
 | `accounts.json` | `StoredAccount` records, including per-account `widgetData` |
 | `widgets/<id>/` | Installed and unpacked widgets |
 | `logs/toolblox.log` | The current log, with `toolblox.log.1` to `.3` as older files |
@@ -335,7 +332,7 @@ line per record in the form:
   control characters escaped, so a message can't imitate another record.
 - **Rotation.** The file rotates at 1 MB and keeps three older files.
 
-**View** in Settings > Diagnostics opens the whole log, newest first, where **Copy** copies it and
+**View** in Settings > About opens the whole log, newest first, where **Copy** copies it and
 **Open folder** opens the folder in Explorer or Finder.
 
 ## Debugging tips

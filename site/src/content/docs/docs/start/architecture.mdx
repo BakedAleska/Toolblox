@@ -155,7 +155,7 @@ for one account, end to end.
  ───────────────────                         ─────────
  Accounts screen: Join clicked
    │  props.join([id])            App.tsx: checks a place is set,
-   │                              otherwise opens the place dialog
+   │                              otherwise opens destination search
    ▼
  bridge.joinAccounts([id])        src/bridge.ts
    │  call("join_accounts", { accountIds, placeId })
@@ -250,8 +250,7 @@ The main interface never renders until the update gate says it can. The order, f
    the phase is `ready` does it call `get_app_state` and render the app.
 7. **Background services.** A second task waits until startup is `Ready`, then reconciles launch
    at login (release builds only), applies always on top, backfills missing profile names and
-   avatars, starts widget processes marked to start on launch (unless in safe mode), and finally
-   runs the auto-rejoin monitor for the life of the app.
+   avatars, and finally runs the auto-rejoin monitor for the life of the app.
 
 Startup fails closed: if the update check can't complete, the phase becomes `failed` and the app
 stays on the gate screen. See [Startup and updates](/docs/app/startup-and-updates/).

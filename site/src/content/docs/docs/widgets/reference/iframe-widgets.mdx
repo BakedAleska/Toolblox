@@ -28,7 +28,7 @@ and [`src-tauri/tauri.conf.json`](https://github.com/BakedAleska/Toolblox/blob/m
 | Manifest field | File | Surface | Where it appears | Minimum height |
 | --- | --- | --- | --- | --- |
 | `entry` | `index.html` | `main` | The widget's page at `/widgets/<id>`, unless a module registered a page. Fills the remaining window height. | none (flexes) |
-| `settingsEntry` | `settings.html` | `settings` | The widget's settings page at `/widgets/<id>/settings`, below any module settings component. | 256 px |
+| `settingsEntry` | `settings.html` | `settings` | The widget's settings page at `/widgets/<id>/settings`, unless a module registered a settings component. | 256 px |
 | `dashboardEntry` | `dashboard.html` | `dashboard` | A Dashboard section titled with the widget's name, after the `dashboard.sections` slot, while the widget is enabled. | 176 px |
 
 File names are fixed; see the [manifest reference](/docs/widgets/reference/manifest/#entry).
@@ -59,7 +59,7 @@ File names are fixed; see the [manifest reference](/docs/widgets/reference/manif
 
 Each frame renders as
 `<iframe sandbox="allow-scripts" src="<asset URL>" title="…">` with the app's card surface, a
-12 px radius, and full width. Frames don't resize to their content; the main frame grows with the
+9 px radius, and full width. Frames don't resize to their content; the main frame grows with the
 window, and the other two keep their minimum height. Scroll inside the page for longer content.
 
 ## Frame lifecycle
@@ -77,7 +77,7 @@ window, and the other two keep their minimum height. Scroll inside the page for 
    └─ close_widget_session(sessionId)
 ```
 
-While a session opens, the frame area shows **Opening widget…**. If it can't open, it shows
+While a session opens, the frame area shows a loading placeholder. If it can't open, it shows
 `The widget failed to open. Does reinstalling it help? (<error>)`.
 
 Every mount creates a new session, so navigating away and back reloads the page from scratch.
@@ -196,7 +196,7 @@ The handler checks, in order:
 
 | Check | Status | Body |
 | --- | --- | --- |
-| The request comes from the main window. Other webviews are refused. | 403 | `Widget assets aren't available here.` |
+| The request comes from the main window or a widget's own window. Other webviews are refused. | 403 | `Widget assets aren't available here.` |
 | The first path segment is a widget ID: non-empty ASCII letters, digits, `_`, or `-`. | 400 | `The widget path isn't valid.` or `The widget ID isn't valid.` |
 | The rest of the path is non-empty and made only of normal segments: no `.`, `..`, root, or drive components. | 400 | `The widget file path isn't valid.` |
 | `<widgets folder>/<id>` exists. | 404 | `The widget isn't installed.` |
@@ -208,7 +208,7 @@ The handler only reads files; nothing can be written through the protocol. A dir
 refused with 403, so there are no listings and no default document: request `index.html`
 explicitly. Query strings are ignored for file lookup.
 
-The protocol serves any installed widget's files to the main window, by ID. It doesn't check
+The protocol serves any installed widget's files to those windows, by ID. It doesn't check
 whether the widget is enabled or whether the app is in safe mode; those checks happen when a
 surface opens.
 
@@ -306,8 +306,8 @@ In practice:
 A widget may declare `module` and any frame entries together. Both use the same widget ID,
 storage, and per-account data, but different sessions: the module's holds every permission, the
 frames hold the manifest's list. If the module calls `registerPage`, that page replaces the
-`index.html` frame on the widget's page. The settings page shows the module's settings component
-first and then the `settings.html` frame. A `dashboard.html` frame and module contributions to
+`index.html` frame on the widget's page. A component from
+`registerSettings` replaces the `settings.html` frame in the same way. A `dashboard.html` frame and module contributions to
 `dashboard.sections` can coexist.
 
 <Aside>

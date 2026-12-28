@@ -2,7 +2,7 @@
 
 A widget is a ZIP package with a `widget.json` manifest. Toolblox installs only packages listed in
 its signed catalogue, and every catalogue widget passes marketplace review first. Development
-builds also load unpacked widget folders from the widgets folder shown on the Widgets page.
+builds also load unpacked widget folders from the `widgets` folder in the data folder.
 
 ## Module widgets
 
@@ -46,7 +46,7 @@ builds add the `examples/hello_world/` widget to the widgets folder once, as a s
 | `widget` | This widget's `id`, `name`, and `version`. |
 | `React`, `ui` | The app's React instance and components: `AccountCard`, `AccountName`, `Avatar`, `Badge`, `Button`, `Checkbox`, `ChoiceRow`, `DropdownMenu*`, `EmptyState`, `Group`, `IconButton`, `Input`, `Modal`, `Panel`, `PopoutButton`, `SectionTitle`, `SettingRow`, `SliderRow`, `Spinner`, `StatTile`, `Switch`, `SwitchRow`, `Tabs*`, `ToggleGroup*`, `FromWidget` (the one mark for anything from a widget, which Toolblox also puts on every slot contribution except `page.topbar`), `Tooltip*`, `cn`, and `system`, the control-surface style for system widgets: `Console`, `PowerButton`, `Split`, `Tiles`, `Tile`, `LabelButton`, `TileRow`, `Stepper`, `Segmented`, `Keycap`, `AddButton`, `RemoveButton`, `SelectButton`, and `usePopout`. |
 | `getState()`, `useAppState()`, `onStateChange(listener)` | Current app state: accounts, settings, widgets, and recent places. |
-| `navigate(route)`, `notify(message, kind)`, `refresh()`, `join(accountIds)` | App actions, including the Join flow with its place prompt. |
+| `navigate(route)`, `notify(message, kind)`, `refresh()`, `join(accountIds)` | App actions, including the Join flow. |
 | `registerPage(Component)` | The widget's page at `/widgets/<id>`. |
 | `registerSettings(Component)` | The widget's tab in Settings, named after the widget, at `/widgets/<id>/settings`. Toolblox's own tabs can't be replaced. |
 | `replaceScreen(screen, Component)` | Replaces `"dashboard"`, `"accounts"`, or `"widgets"`. Settings can't be replaced. |

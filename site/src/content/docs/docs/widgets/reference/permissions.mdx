@@ -122,8 +122,8 @@ catalogue is signed, so the list can't change without a new signature.
 - **Catalogue cards** show `Permissions: <labels>.` or `No special permissions.` under the
   description, using the labels in the table above.
 - **Installing** asks for confirmation:
-  `Requested permissions: <labels>. No other access is granted.`, or
-  `This widget requests no special permissions.`
+  `Declared permissions: <labels>. Toolblox reviews widgets before listing them.`, or
+  `Declares no special permissions. Toolblox reviews widgets before listing them.`
 - **Install verification** requires the package manifest's permissions to equal the catalogue
   entry's as a set. Any difference fails with
   `The widget permissions don't match the catalogue.`
@@ -132,7 +132,6 @@ catalogue is signed, so the list can't change without a new signature.
   widget that adds a permission in an update is shown with it before the user agrees.
 
 <Aside type="caution">
-For module widgets, the confirmation's "No other access is granted" describes the declared list,
-not a runtime limit. A module can call any method. Review is what ties a module's behaviour to
+For module widgets, the declared list isn't a runtime limit. A module can call any method. Review is what ties a module's behaviour to
 its declared permissions and description.
 </Aside>

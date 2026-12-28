@@ -269,7 +269,7 @@ export async function activate(toolblox) {
         update([...binds, { key, mode: "toggle" }]);
       };
       const key = (event) => { event.preventDefault(); event.stopPropagation(); finish(event.code === "Escape" ? undefined : event.code); };
-      const mouse = (event) => { event.preventDefault(); event.stopPropagation(); finish(BUTTONS[event.button]); };
+      const mouse = (event) => { if (event.target.closest?.("[data-cancel-recording]")) return; event.preventDefault(); event.stopPropagation(); finish(BUTTONS[event.button]); };
       const block = (event) => { event.preventDefault(); event.stopPropagation(); };
       const timer = setTimeout(() => {
         window.addEventListener("keydown", key, true);
@@ -299,7 +299,7 @@ export async function activate(toolblox) {
             h(system.Keycap, null, keyLabel(bind.key)),
             h("span", { className: "truncate text-xs text-muted-foreground" }, describe(mode))));
         }),
-        recording && h("div", { className: BIND_ROW }, h(system.TileRow, { actions: h(ui.Button, { variant: "outline", size: "sm", onClick: () => setRecording(false) }, "Cancel") },
+        recording && h("div", { className: BIND_ROW }, h(system.TileRow, { actions: h(ui.Button, { variant: "outline", size: "sm", "data-cancel-recording": "", onClick: () => setRecording(false) }, "Cancel") },
           h("p", { className: "text-sm text-muted-foreground", role: "status" }, "Press a key or mouse button."))),
         !recording && !current.binds.length && h(system.TileRow, null, h("p", { className: "text-sm text-muted-foreground" }, "No keybinds")),
         h(PauseReasons)));

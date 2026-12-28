@@ -95,4 +95,6 @@ and installing reviewed game-specific widgets. `PRODUCT.md` is the product autho
   `cargo test` from `src-tauri`.
 - Security-sensitive branches, parsers, persistence, migration, updater decisions, widget
   packaging, and safe mode require focused tests.
+- On the maintainer's Windows PC, the installed Toolblox is always Canary. After finishing changes
+  to `src`, `src-tauri`, or `public`, run `npm run canary` to install them.
 - Don't claim a workflow works from a build alone. Verify it in the running app.

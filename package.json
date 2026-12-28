@@ -10,6 +10,7 @@
     "test": "vitest run",
     "preview": "vite preview",
     "tauri": "tauri",
+    "canary": "node scripts/canary.mjs",
     "demo": "tauri dev --config src-tauri/tauri.demo.conf.json",
     "preview:installer": "tauri build --debug --bundles nsis --config src-tauri/tauri.preview.conf.json"
   },

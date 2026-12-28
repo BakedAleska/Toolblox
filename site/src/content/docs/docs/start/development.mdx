@@ -57,7 +57,7 @@ Debug builds behave differently from installed releases in several deliberate wa
 | Launch at login | Not reconciled with settings at startup | Reconciled |
 | Channel shown in the sidebar | `v<version>-canary` | `v<version>` |
 | Widgets folder path on the Widgets screen | Shown | Hidden |
-| Console window on Windows | Present (the GUI subsystem is set only for release in `main.rs`) | None |
+| Console window on Windows | Present under `tauri dev`; none in builds from `tauri build --debug`, including `npm run canary` | None |
 
 <Aside type="caution" title="Development builds use your real accounts by default">
 Without `TOOLBLOX_DATA_DIR`, a debug build reads and writes the same data folder as an installed

@@ -19,7 +19,7 @@ date, builds and signs the Windows installer on Windows and the universal macOS 
 `chore(release): <version>`, tags `v<version>`, and publishes a GitHub release with
 `Toolblox-Setup.exe`, `Toolblox.dmg`, their updater files, notes generated from `feat`, `fix`,
 and `perf` commits, and both SHA-256 digests. It then deploys the update manifest, so installed apps update the next
-time they open. The bot posts the dated changelog to #changelogs within five minutes.
+time they open.
 
 Use Conventional Commits so the notes stay accurate. `scripts/set-version.mjs` and
 `scripts/release-notes.mjs` can also run locally.
@@ -109,8 +109,7 @@ the `Toolblox-Setup.exe` and `Toolblox.dmg` counts are manual downloads only, re
 included. Manifest builds read hashes from `SHA256SUMS`, so for releases that have it the update
 counts are exact. Older releases were also downloaded once per Pages deploy, counted by the
 matching `.sig` downloads. Releases without `Toolblox-Update.exe` mix updates and downloads, and the
-download page leaves them out. The bot reports these counts, plus individual downloads from the
-website (see `bot/README.md`):
+download page leaves them out. List the counts with:
 
 ```sh
 gh api repos/BakedAleska/Toolblox/releases --jq '.[] | "\(.tag_name) \([.assets[] | "\(.name)=\(.download_count)"] | join(" "))"'

@@ -1,8 +1,6 @@
 ---
 import "../styles/global.css";
-import DiscordIcon from "../components/DiscordIcon.astro";
 import GitHubIcon from "../components/GitHubIcon.astro";
-import { discord } from "../links";
 import { buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { CircleAlert, Monitor, Moon, Star, Sun } from "lucide-react";
@@ -62,7 +60,6 @@ const repo = "https://github.com/BakedAleska/Toolblox";
           <Sun className="hidden in-data-[theme=light]:block" aria-hidden="true" />
           <Moon className="hidden in-data-[theme=dark]:block" aria-hidden="true" />
         </button>
-        <a href={discord} class={buttonVariants({ size: "icon-sm", variant: "ghost" })} aria-label="Toolblox on Discord" title="Toolblox on Discord"><DiscordIcon /></a>
         <a href={repo} class={buttonVariants({ size: "sm", variant: "ghost" })} aria-label="Toolblox on GitHub"><GitHubIcon /><span data-stars hidden class="inline-flex items-center gap-1 max-sm:hidden"><Star className="size-3.5" aria-hidden="true" /><span data-stars-count></span></span></a>
         <a href="/#download" class={buttonVariants({ size: "sm" })}>Download</a>
       </nav>
@@ -80,7 +77,6 @@ const repo = "https://github.com/BakedAleska/Toolblox";
           <a href="/stats/" class="hover:text-foreground">Stats</a>
           <a href="/legal/" class="hover:text-foreground">Legal</a>
           <a href={repo} class="hover:text-foreground">Source code</a>
-          <a href={discord} class="hover:text-foreground">Discord</a>
         </nav>
         <Separator />
         <p>Toolblox isn't affiliated with or endorsed by Roblox Corporation. Roblox is a trademark of Roblox Corporation.</p>
@@ -90,7 +86,7 @@ const repo = "https://github.com/BakedAleska/Toolblox";
     <aside class="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur" aria-label="Payment warning">
       <p class="mx-auto flex max-w-5xl items-center justify-center gap-2 px-4 py-2 text-center text-xs text-muted-foreground sm:text-sm">
         <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-        <span>Toolblox is free and open source. If anyone asks you to pay for it, <a href={discord} class="font-medium text-foreground underline underline-offset-4">report it</a>.</span>
+        <span>Toolblox is free and open source. If anyone asks you to pay for it, <a href={`${repo}/issues`} class="font-medium text-foreground underline underline-offset-4">report it</a>.</span>
       </p>
     </aside>
 

@@ -4,8 +4,7 @@
  * unreleased changelog.
  *
  * The startup update check compares the Cargo version with the signed manifest, so every file
- * must agree. The Discord bot posts a changelog only once it has a date, so this also replaces
- * the changelog's *Unreleased* line with today's date in UTC.
+ * must agree. This also replaces the changelog's *Unreleased* line with today's date in UTC.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 

@@ -48,7 +48,6 @@
     --radius-2xl: calc(var(--radius) * 2);
     --color-success: var(--success);
     --color-warning: var(--warning);
-    --color-discord: var(--discord);
     --color-tag-gray: var(--tag-gray);
     --color-tag-red: var(--tag-red);
     --color-tag-orange: var(--tag-orange);
@@ -78,7 +77,6 @@
     --destructive: oklch(0.577 0.245 27.325);
     --success: oklch(0.6 0.16 150);
     --warning: oklch(0.68 0.16 65);
-    --discord: oklch(0.59 0.2 277);
     --tag-gray: oklch(0.6 0 0);
     --tag-red: oklch(0.6 0.2 25);
     --tag-orange: oklch(0.68 0.17 50);
@@ -122,7 +120,6 @@
     --destructive: oklch(0.704 0.191 22.216);
     --success: oklch(0.72 0.17 150);
     --warning: oklch(0.8 0.15 70);
-    --discord: oklch(0.66 0.17 277);
     --tag-gray: oklch(0.65 0 0);
     --tag-red: oklch(0.68 0.18 25);
     --tag-orange: oklch(0.74 0.15 55);

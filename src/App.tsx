@@ -20,7 +20,7 @@ import { CustomCssScreen } from "@/screens/Themes";
 import { LogScreen, SettingsScreen, WidgetSettingsTab } from "@/screens/Settings";
 import { WidgetContextMenu, useWidgetActions, useWidgetHasSettings } from "@/screens/WidgetMenu";
 import { Widgets } from "@/screens/Widgets";
-import { DISCORD_URL, DiscordIcon, EmptyState, IconButton, Modal, Screen, ScreenTools, Spinner, WidgetFrame, WidgetLogo, type ConfirmRequest, type NextJoin, type ScreenProps, failure } from "@/shared";
+import { EmptyState, IconButton, Modal, Screen, ScreenTools, Spinner, WidgetFrame, WidgetLogo, type ConfirmRequest, type NextJoin, type ScreenProps, failure } from "@/shared";
 import { WidgetBoundary, WidgetPageContext, WidgetSlot, syncWidgetHost, syncWidgetModules, useWidgetRegistry, type CoreScreen } from "@/widgets/host";
 import type { AppRoute, AppState, Settings, StartupStatus, ThemeMode, WidgetSummary } from "@/types";
 
@@ -456,14 +456,6 @@ function Sidebar({ route, ...props }: ScreenProps & { route: AppRoute }) {
       </WidgetContextMenu>)}
     </nav>
     <WidgetSlot name="sidebar.footer" props={{ collapsed }} />
-    <hr className="border-sidebar-border" />
-    <Tooltip>
-      <TooltipTrigger render={<button className={rowClass} onClick={() => void bridge.openExternal(DISCORD_URL)} aria-label="Discord server" />}>
-        <span className="flex shrink-0 text-discord"><DiscordIcon /></span>
-        {!collapsed && <><span className="truncate">Discord</span><ExternalLink className="ml-auto size-3.5 opacity-60" aria-hidden="true" /></>}
-      </TooltipTrigger>
-      <TooltipContent side={right ? "left" : "right"} className={cn(!collapsed && "hidden")}>Discord server</TooltipContent>
-    </Tooltip>
     <div role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin={SIDEBAR_COLLAPSED} aria-valuemax={SIDEBAR_MAX} aria-valuenow={width} aria-valuetext={collapsed ? "Icon only" : `${width} pixels`} tabIndex={0}
       className={cn("group absolute inset-y-0 z-20 w-2 cursor-col-resize touch-none outline-none", right ? "-left-1" : "-right-1")}
       onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setDragging(true); }}

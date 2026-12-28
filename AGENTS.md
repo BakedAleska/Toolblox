@@ -81,10 +81,11 @@ and installing reviewed game-specific widgets. `PRODUCT.md` is the product autho
 - Each version has `changelogs/<version>.md`, such as `changelogs/0.4.0-beta.md`. Every
   user-facing change adds a line to the unreleased version's file, marked `*Unreleased*` until the
   release sets the date.
-- Write for players, in plain language, with enough detail to find and use each change. The bot
-  posts each file to Discord as embeds: use headings, bold, and bullets only, no tables or HTML.
-- A line with only `---` starts a new message. Separate new features, changes, and fixes this
-  way. Keep each message under 4,096 characters.
+- Write for players, in plain language, with enough detail to find and use each change. The
+  app shows each file on its changelog page: use headings, bold, and bullets only, no tables or
+  HTML.
+- A line with only `---` starts a new section. Separate new features, changes, and fixes this
+  way.
 - Describe what changed for the user, not the code. Leave out refactors, tests, and CI.
 
 ## Verification

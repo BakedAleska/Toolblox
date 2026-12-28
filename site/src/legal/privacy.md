@@ -1,12 +1,11 @@
 ---
 title: Privacy policy
 description: What Toolblox stores, where it's stored, and every service it connects to.
-updated: November 1, 2026
+updated: December 28, 2026
 ---
 
 Toolblox is a desktop app that runs on your device. It has no accounts, servers, analytics, or
-telemetry, and the project doesn't collect, sell, or share personal information. The only data
-the project receives is what Discord sends to the [Toolblox Discord bot](#discord-bot).
+telemetry, and the project doesn't collect, sell, or share personal information.
 
 ### Data stored on this device
 
@@ -52,22 +51,6 @@ Widgets are made by third parties. An installed widget can read the data Toolblo
 account names and user IDs, and can connect to services its author chooses. No widget can read
 Roblox sessions. Catalogue review checks what each widget sends and where, but each widget's author
 is responsible for how it handles data. Only install widgets you trust.
-
-### Discord bot
-
-The Toolblox Discord bot answers commands and posts changelogs from Cloudflare Workers. When
-someone uses one of its commands, Discord sends the bot the command name and the details Discord
-includes with every command, such as the user's ID and username and the server and channel it
-was used in. The bot uses them only to reply, and doesn't store or share them. To answer
-`/version` and post changelogs, the bot asks the GitHub API for public release details. Cloudflare
-receives each request under the [Cloudflare privacy policy](https://www.cloudflare.com/privacypolicy/).
-
-The bot's status and welcome messages run on a server the developer operates. When someone joins
-the Toolblox Discord server, Discord sends the bot their user ID, username, and join details, and
-the bot uses them only to mention them in a welcome message. It doesn't store them.
-
-Discord's [privacy policy](https://discord.com/privacy) applies to everything sent through
-Discord.
 
 ### Children
 

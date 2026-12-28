@@ -1,11 +1,11 @@
 ---
 title: Terms of use
-description: The terms for using the Toolblox app, its widgets, this website, and the Toolblox Discord bot.
-updated: October 16, 2026
+description: The terms for using the Toolblox app, its widgets, and this website.
+updated: December 28, 2026
 ---
 
-These terms apply to the Toolblox desktop app, widgets installed through it, toolblox.dev, and
-the Toolblox Discord bot. Using any of them means you accept these terms. The source code is also
+These terms apply to the Toolblox desktop app, widgets installed through it, and
+toolblox.dev. Using any of them means you accept these terms. The source code is also
 available under the [MIT License](#mit-license), which governs copying, changing, and sharing the
 code itself.
 
@@ -19,11 +19,11 @@ they'll be applied.
 
 ### Acceptable use
 
-Don't use Toolblox, its widgets, or the Discord bot to:
+Don't use Toolblox or its widgets to:
 
 - access accounts without permission, or collect other people's sessions or personal information;
 - break the law, or harass, scam, or harm other people;
-- disrupt Roblox, GitHub, Discord, or toolblox.dev, or overload the Discord bot;
+- disrupt Roblox, GitHub, or toolblox.dev;
 - distribute a changed copy of Toolblox that claims to be the official release.
 
 ### Widgets
@@ -34,16 +34,9 @@ available. Toolblox can remove a widget from the catalogue at any time. Widget a
 responsible for their widgets and must follow the
 [review rules](/docs/widgets/publishing/review/).
 
-### Discord bot
-
-The Toolblox Discord bot answers commands with links and release details. It can change, be
-limited, or stop at any time. Using it is also subject to the
-[Discord Terms of Service](https://discord.com/terms). Access can be removed for anyone who
-misuses it.
-
 ### No warranty
 
-Toolblox, its widgets, this website, and the Discord bot are provided as is, without warranty of
+Toolblox, its widgets, and this website are provided as is, without warranty of
 any kind. To the fullest extent the law allows, the project and its contributors aren't liable
 for any claim, damages, or loss from using them, including lost accounts, items, or progress.
 

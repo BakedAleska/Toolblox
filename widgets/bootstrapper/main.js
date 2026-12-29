@@ -68,6 +68,8 @@ export async function activate(toolblox) {
   const h = React.createElement;
   const use = (store) => React.useSyncExternalStore(store.subscribe, store.get);
   const windows = toolblox.getState().platform !== "macos";
+  /** Toolblox Sparrow has no saved accounts or Accounts page. */
+  const sparrow = toolblox.getState().edition === "sparrow";
 
   const config = createStore(readConfig(await toolblox.storage.get().catch(() => undefined)));
   const helper = createStore({ running: false, clients: 0, limited: 0, capped: false, failed: 0, open: [] });
@@ -106,7 +108,7 @@ export async function activate(toolblox) {
       try { message = JSON.parse(event.line); } catch { void toolblox.log.warn(`Ignored helper output that isn't JSON: ${event.line.slice(0, 200)}`); continue; }
       if (message?.type === "status") {
         helper.set({ running: true, clients: Number(message.clients) || 0, limited: Number(message.limited) || 0, capped: message.capped === true, failed: Number(message.failed) || 0, open: Array.isArray(message.open) ? message.open : [] });
-        if (!stopped && message.on !== config.get().on) void apply();
+        if (!stopped && (message.on !== config.get().on || accountList() !== sentAccounts)) void apply();
       } else if (message?.type === "server") void showLocation(String(message.address));
       else if (message?.type === "error") void toolblox.log.warn(String(message.message));
     }
@@ -130,8 +132,11 @@ export async function activate(toolblox) {
     }
   }
 
-  /** The accounts to limit: every saved account that isn't unchecked. */
-  const accountList = () => `,${toolblox.getState().accounts.map(({ id }) => String(id)).filter((id) => !config.get().excluded.includes(id)).join(",")},`;
+  /** The accounts to limit: every saved account that isn't unchecked, or in Sparrow every account in an open client. */
+  const accountList = () => {
+    const ids = sparrow ? [...new Set(helper.get().open.map(({ user }) => user).filter(Boolean))].sort() : toolblox.getState().accounts.map(({ id }) => String(id));
+    return `,${ids.filter((id) => !config.get().excluded.includes(id)).join(",")},`;
+  };
 
   function settingsMessage() {
     const current = config.get();
@@ -214,10 +219,11 @@ export async function activate(toolblox) {
     const custom = current.profile === "custom";
     const tune = (changes) => save({ profile: "custom", custom: { ...limits, ...changes } });
     return h("div", { className: "grid items-start gap-4" },
+      sparrow && h(ui.Panel, null, h(ui.SwitchRow, { title: "Limit clients", description: `Limits Roblox clients opened while this is on. ${summary(state)}.`, checked: current.on, change: (on) => save({ on }) })),
       current.on && state.open.length > 0 && h(ui.Group, { title: "Open clients" }, h("div", { className: "grid content-start gap-list @5xl:grid-cols-2 @[96rem]:grid-cols-3" },
         state.open.map((client) => {
           const account = accounts.find(({ id }) => String(id) === client.user);
-          const title = account ? account.displayName || account.name : client.user ? "Account not in Toolblox" : "Not in game yet";
+          const title = account ? account.displayName || account.name : client.user ? sparrow ? `Account ${client.user}` : "Account not in Toolblox" : "Not in game yet";
           const leading = h(ui.Checkbox, { checked: client.enrolled, onCheckedChange: (on) => setClients([client], on), "aria-label": `Limit ${title}, process ${client.pid}` });
           const detail = h("p", { className: "text-xs text-muted-foreground" }, `Process ${client.pid}`);
           return account

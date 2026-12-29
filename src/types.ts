@@ -111,6 +111,8 @@ export interface Note {
   id: number;
   /** Place ID of the game the note belongs to. Unset, it shows when no game is the default destination. */
   game?: string;
+  /** Shown above the text. */
+  name?: string;
   text: string;
   pinned: boolean;
   tagIds: string[];

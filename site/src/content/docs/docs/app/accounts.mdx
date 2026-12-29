@@ -109,7 +109,7 @@ file has camelCase keys. See
 | `friendsSource` | `"all"` \| `"pinned"` \| `"last_played"` | `"pinned"` | Accounts whose online friends the dashboard lists. |
 | `widgetsOpenInstalled` | `bool` | `false` | Open the Widgets screen at installed widgets. |
 | `groups` | `Vec<AccountGroup>` | `[]` | Account groups. `game` is the place ID of the game a group belongs to. |
-| `notes` | `Vec<Note>` | `[]` | Text notes listed with the accounts, at most `MAX_NOTES` (500). Each has a negative `id`, an optional `game`, `text` of 1 to 10,000 characters, `pinned`, `tagIds`, and `addedAt`. |
+| `notes` | `Vec<Note>` | `[]` | Text notes listed with the accounts, at most `MAX_NOTES` (500). Each has a negative `id`, an optional `game`, an optional `name` of at most 100 characters, `text` of 1 to 10,000 characters, `pinned`, `tagIds`, and `addedAt`. |
 | `accountOrders` | `BTreeMap<String, Vec<i64>>` | `{}` | Manual orders of account and note IDs, by the game's place ID, or an empty key for no game. |
 | `perGame` | `bool` | `false` | Whether pins, destinations, and groups saved by an older version were moved to a game. |
 | `tags` | `Vec<AccountTag>` | `[]` | Account tags. |
@@ -699,9 +699,10 @@ Accounts are ordered by `sortAccounts` from `logic.ts`: `last_played` sorts by `
 Text notes have their own **Notes** section in the sticky header, so they stay on screen while the
 accounts scroll. Past a third of the window's height, the section scrolls on its own. `listEntries`
 and `noteEntry` give notes the shape of an account, so they pin, sort, reorder, tag, and search the
-same way, among themselves. A saved note can't be edited.
+same way, among themselves. A saved note is read-only until
+**Edit note** in its menu opens its name and text.
 Selecting its text or **Copy note** copies it. Notes have no checkbox, status, or **Join** button, and
-their menu holds the tag picker, **Move up**, **Move down**, and **Delete note**.
+their menu holds **Edit note**, the tag picker, **Move up**, **Move down**, and **Delete note**.
 
 **Remove** opens a confirmation ("Removes the account and its saved session from this device.")
 and calls `bridge.removeAccount`. On the Rust side, `remove_account` deletes the account from

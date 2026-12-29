@@ -261,7 +261,7 @@ read and write through `save_settings`.
 | `friendsSource` | `"all"` \| `"pinned"` \| `"last_played"` |
 | `groups` | `AccountGroup[]`: `{ id, game?, name, accountIds, pinned, placeId?, notes }` |
 | `tags` | `AccountTag[]`: `{ id, name, color, accountIds, games? }` |
-| `notes` | `Note[]`: `{ id, game?, text, pinned, tagIds, addedAt }`. IDs are negative. |
+| `notes` | `Note[]`: `{ id, game?, name?, text, pinned, tagIds, addedAt }`. IDs are negative. |
 | `accountOrders` | `Record<string, number[]>`: account and note IDs, by the game's place ID, or an empty key for no game |
 
 Widget-related settings (`disabledWidgets`, `widgetSettings`) and

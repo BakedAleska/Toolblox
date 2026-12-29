@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountsForGame, inGame, isNote, listEntries, SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, currentGame, failureReport, noteFor, setTagMember, settingsLoaded, settingsSaveEnded, shownSettings, tagMembers, filterLog, opaqueSquare, logWidgets, matchAccount, newestFirst, parseJoinTarget, parsePlaceId, relativeTime, targetUserId, sortAccounts, stepSidebarWidth } from "./logic";
+import { accountName, accountsForGame, noteEntry, inGame, isNote, listEntries, SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, currentGame, failureReport, noteFor, setTagMember, settingsLoaded, settingsSaveEnded, shownSettings, tagMembers, filterLog, opaqueSquare, logWidgets, matchAccount, newestFirst, parseJoinTarget, parsePlaceId, relativeTime, targetUserId, sortAccounts, stepSidebarWidth } from "./logic";
 import type { SettingsSync } from "./logic";
 import type { Account, AccountTag, Settings } from "./types";
 
@@ -198,6 +198,9 @@ describe("per-game accounts page", () => {
     expect(entries.map(({ id }) => id)).toEqual([-1, 2, 1]);
     expect(entries.filter(isNote)[0]).toMatchObject({ name: "Restock", notes: "Restock\nBuy potions", pinned: true });
     expect(matchAccount(entries[0], "potions")).toBe("notes");
+    const named = noteEntry({ ...note(-3, "Buy potions"), name: "Shopping" });
+    expect(accountName(named)).toBe("Shopping");
+    expect(matchAccount(named, "shopping")).toBe("name");
     expect(listEntries([], settings("3"))).toEqual([]);
     expect(inGame(settings("").notes).map(({ id }) => id)).toEqual([-2]);
   });

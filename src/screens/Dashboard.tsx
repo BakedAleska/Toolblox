@@ -149,7 +149,7 @@ export function Dashboard({ state, navigate, notify, join, joining, cancelJoin, 
         {pinned.length + pinnedGroups.length ? <div ref={pinnedGrid} className={cn(cardGrid, moreBelow && "mask-b-from-70%")}>
           {pinnedGroups.map((group) => <GroupCard key={group.id} state={state} join={join} joining={joining} cancelJoin={cancelJoin} group={group} simple
             className={settings.compactMode ? "h-12 py-2" : "h-14 py-2"} />)}
-          {pinned.map((account) => isNote(account) ? <NoteCard key={account.id} text={account.notes} showMark={settings.showAvatars}
+          {pinned.map((account) => isNote(account) ? <NoteCard key={account.id} name={account.displayName} text={account.notes} showMark={settings.showAvatars}
             markClassName={settings.compactMode ? "size-8" : "size-9"} className={settings.compactMode ? "h-12 py-2" : "h-14 py-2"} />
             : <AccountCard key={account.id} account={account} showAvatar={settings.showAvatars}
             avatarClassName={settings.compactMode ? "size-8" : "size-9"} className={settings.compactMode ? "h-12 py-2" : "h-14 py-2"}

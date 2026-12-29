@@ -1,4 +1,4 @@
-import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, Folders, Gamepad2, KeyRound, GripVertical, LayoutList, ListChecks, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, StickyNote, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
+import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, Folders, Gamepad2, KeyRound, GripVertical, LayoutList, ListChecks, Pencil, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, StickyNote, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -104,11 +104,18 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     document.querySelector(`[data-account-id="${addedNote.current}"]`)?.scrollIntoView({ block: "nearest" });
     addedNote.current = undefined;
   }, [notes]);
-  const addNote = (text: string) => {
+  /** The saved note being edited. */
+  const [editing, setEditing] = useState<number>();
+  const editNote = (id: number, name: string, text: string) => {
+    setEditing(undefined);
+    const note = noteOf(id);
+    if (note && text && (text !== note.text || name !== (note.name ?? ""))) void saveNote({ ...note, name, text });
+  };
+  const addNote = (name: string, text: string) => {
     setDrafting(false);
     if (!text) return;
     addedNote.current = -Date.now();
-    void saveNote({ id: addedNote.current, game, text, pinned: false, tagIds: [], addedAt: Math.floor(Date.now() / 1000) });
+    void saveNote({ id: addedNote.current, game, name, text, pinned: false, tagIds: [], addedAt: Math.floor(Date.now() / 1000) });
   };
   const tagsOf = (account: Account) => tags.filter((tag) => isNote(account) ? noteOf(account.id)?.tagIds.includes(tag.id) : tagMembers(tag, game).includes(account.id));
   const setTag = (account: Account, tag: AccountTag, on: boolean) => {
@@ -206,14 +213,16 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
 
   const firstUnpinned = visibleAccounts.findIndex(({ pinned }) => !pinned);
   const copyNote = (note: Account) => void navigator.clipboard.writeText(note.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error)));
-  const noteCard = (note: Account, index: number) => <NoteCard key={note.id} data-account-id={note.id} text={note.notes} showMark={settings.showAvatars} markClassName="size-8"
+  const noteCard = (note: Account, index: number) => <NoteCard key={note.id} data-account-id={note.id} name={note.displayName} text={note.notes} showMark={settings.showAvatars} markClassName="size-8"
     className={cn("group py-2 transition-opacity", dragged === note.id && "opacity-50", over === note.id && dragged !== note.id && "ring-2 ring-ring")}
     leading={dragHandle(note.id)}
     copy={() => copyNote(note)}
+    save={editing === note.id ? (name, text) => editNote(note.id, name, text) : undefined} cancel={() => setEditing(undefined)}
     inline={tagsOf(note).length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">{tagLine(note)}</div>}
-    actions={<div className="flex items-center gap-1">
+    actions={editing !== note.id && <div className="flex items-center gap-1">
       <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground" onClick={() => copyNote(note)}><Copy /></IconButton>
       {rowActions(note, <>
+        <IconButton label="Edit note" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); setEditing(note.id); }}><Pencil /></IconButton>
         <TagPicker account={note} tags={tags} has={(tag) => tagsOf(note).includes(tag)} toggle={(tag, on) => setTag(note, tag, on)} remove={deleteTag} />
         {moveButtons(note.id, index, visibleNotes.length)}
         <IconButton label="Delete note" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: "Delete this note?", message: "Deletes the note from this device.", action: "Delete", danger: true,

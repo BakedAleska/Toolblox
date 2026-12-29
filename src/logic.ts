@@ -169,9 +169,10 @@ export const accountsForGame = (accounts: Account[], settings: Settings): Accoun
 /** Whether a list entry is a text note rather than an account. */
 export const isNote = ({ id }: { id: number }) => id < 0;
 
-/** A note as a list entry, so it sorts, orders, and searches like an account. Its name is its first line. */
-export const noteEntry = ({ id, text, pinned, addedAt }: Note): Account =>
-  ({ id, name: text.split("\n", 1)[0].slice(0, 60), displayName: "", notes: text, addedAt, presence: "offline", pinned });
+/** A note as a list entry, so it sorts, orders, and searches like an account. `displayName`
+ * is the name it was given, if any, and `name` is its first line. */
+export const noteEntry = ({ id, name = "", text, pinned, addedAt }: Note): Account =>
+  ({ id, name: text.split("\n", 1)[0].slice(0, 60), displayName: name, notes: text, addedAt, presence: "offline", pinned });
 
 /** The current game's accounts and text notes, in its manual order. `accounts` come from `accountsForGame`. */
 export const listEntries = (accounts: Account[], settings: Settings): Account[] => {

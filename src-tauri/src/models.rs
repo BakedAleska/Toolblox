@@ -364,6 +364,9 @@ fn validate_tags(tags: &[AccountTag]) -> Result<(), String> {
 /// Most text notes a settings file may hold, across every game.
 pub const MAX_NOTES: usize = 500;
 
+/// Longest name a text note may have.
+pub const MAX_NOTE_NAME_CHARS: usize = 100;
+
 /// A text note listed with the accounts. It can be pinned, tagged, and ordered, and never joins.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -374,6 +377,9 @@ pub struct Note {
     /// destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<String>,
+    /// Shown above the text. Empty when the note has no name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     pub text: String,
     #[serde(default)]
     pub pinned: bool,
@@ -384,8 +390,8 @@ pub struct Note {
     pub added_at: f64,
 }
 
-/// Checks the note list: unique negative IDs, place IDs as games, and text of 1 to
-/// `MAX_NOTE_CHARS` characters.
+/// Checks the note list: unique negative IDs, place IDs as games, names of at most
+/// `MAX_NOTE_NAME_CHARS` characters, and text of 1 to `MAX_NOTE_CHARS` characters.
 fn validate_notes(notes: &[Note]) -> Result<(), String> {
     if notes.len() > MAX_NOTES {
         return Err(format!(
@@ -397,6 +403,7 @@ fn validate_notes(notes: &[Note]) -> Result<(), String> {
         note.id < 0
             && ids.insert(note.id)
             && note.game.as_deref().is_none_or(is_place_id)
+            && note.name.chars().count() <= MAX_NOTE_NAME_CHARS
             && !note.text.trim().is_empty()
             && note.text.chars().count() <= MAX_NOTE_CHARS
             && note.tag_ids.len() <= MAX_TAGS
@@ -831,6 +838,7 @@ mod tests {
         let note = Note {
             id: -1,
             game: Some("1818".into()),
+            name: String::new(),
             text: "Raid at 8".into(),
             pinned: true,
             tag_ids: Vec::new(),
@@ -852,6 +860,10 @@ mod tests {
             },
             Note {
                 text: " ".into(),
+                ..note.clone()
+            },
+            Note {
+                name: "x".repeat(MAX_NOTE_NAME_CHARS + 1),
                 ..note.clone()
             },
             Note {

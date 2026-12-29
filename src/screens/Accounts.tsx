@@ -87,10 +87,9 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   }, [notes]);
   const addNote = (text: string) => {
     setDrafting(false);
-    if (!text) return text;
+    if (!text) return;
     addedNote.current = -Date.now();
     void saveNote({ id: addedNote.current, game, text, pinned: false, tagIds: [], addedAt: Math.floor(Date.now() / 1000) });
-    return text;
   };
   const tagsOf = (account: Account) => tags.filter((tag) => isNote(account) ? noteOf(account.id)?.tagIds.includes(tag.id) : tagMembers(tag, game).includes(account.id));
   const setTag = (account: Account, tag: AccountTag, on: boolean) => {
@@ -183,31 +182,31 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
         <span className="flex min-w-0 items-center gap-1 overflow-hidden" role="group" aria-label={`Actions for ${accountName(account)}`}>{(open || actionsFor === account.id) && children}</span>
       </span>
       <IconButton label={open ? "Hide actions" : `More actions for ${accountName(account)}`} size="icon-sm" aria-expanded={open} data-actions-toggle={account.id}
-        className={cn("text-muted-foreground", open ? "opacity-100" : reveal)} onClick={() => setMenuFor(open ? undefined : account.id)}>
+        className={cn("text-muted-foreground", open ? "opacity-100" : !isNote(account) && reveal)} onClick={() => setMenuFor(open ? undefined : account.id)}>
         {open ? <X /> : <MoreHorizontal />}
       </IconButton>
     </>;
   };
   const pinButton = (account: Account) => <IconButton label={account.pinned ? "Unpin from dashboard" : "Pin to dashboard"} size="icon-sm" aria-pressed={account.pinned}
-    className={cn("text-muted-foreground", !account.pinned && reveal)} onClick={() => void setPinned(account, !account.pinned)}>
+    className={cn("text-muted-foreground", !account.pinned && !isNote(account) && reveal)} onClick={() => void setPinned(account, !account.pinned)}>
     <Star className={cn(account.pinned && "fill-current")} />
   </IconButton>;
 
   const firstUnpinned = visibleAccounts.findIndex(({ pinned }) => !pinned);
+  const copyNote = (note: Account) => void navigator.clipboard.writeText(note.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error)));
   const noteCard = (note: Account, index: number) => <NoteCard key={note.id} data-account-id={note.id} text={note.notes} showMark={settings.showAvatars} markClassName="size-8"
     className={cn("group py-2 transition-opacity", dragged === note.id && "opacity-50", over === note.id && dragged !== note.id && "ring-2 ring-ring")}
     leading={dragHandle(note.id)}
-    save={(text) => { const saved = noteOf(note.id); if (saved && text && text !== saved.text) void saveNote({ ...saved, text }); return text || note.notes; }}
+    copy={() => copyNote(note)}
     inline={tagsOf(note).length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">{tagLine(note)}</div>}
     actions={<div className="flex items-center gap-1">
-      <TagPicker account={note} tags={tags} has={(tag) => tagsOf(note).includes(tag)} toggle={(tag, on) => setTag(note, tag, on)} remove={deleteTag} className={reveal} />
+      <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground" onClick={() => copyNote(note)}><Copy /></IconButton>
       {rowActions(note, <>
+        <TagPicker account={note} tags={tags} has={(tag) => tagsOf(note).includes(tag)} toggle={(tag, on) => setTag(note, tag, on)} remove={deleteTag} />
         {moveButtons(note.id, index, visibleNotes.length)}
         <IconButton label="Delete note" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: "Delete this note?", message: "Deletes the note from this device.", action: "Delete", danger: true,
           run: async () => { if (await patchSettings("notes", notes.filter(({ id }) => id !== note.id))) done("Note deleted."); } }); }}><Trash2 /></IconButton>
       </>)}
-      <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground"
-        onClick={() => void navigator.clipboard.writeText(note.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error)))}><Copy /></IconButton>
       {pinButton(note)}
     </div>} />;
   const pinnedNotes = visibleNotes.filter(({ pinned }) => pinned).length;
@@ -217,7 +216,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     <h2 className="text-xs font-medium text-muted-foreground">Notes</h2>
     <div className="-m-0.5 grid max-h-[33vh] content-start gap-list overflow-y-auto p-0.5 @5xl:grid-cols-2 @[96rem]:grid-cols-3">
       {visibleNotes.slice(0, pinnedNotes).map(noteCard)}
-      {drafting && <NoteCard text="" autoFocus cancel={() => setDrafting(false)} save={addNote} showMark={settings.showAvatars} markClassName="size-8" className="py-2" />}
+      {drafting && <NoteCard text="" cancel={() => setDrafting(false)} save={addNote} showMark={settings.showAvatars} markClassName="size-8" className="py-2" />}
       {visibleNotes.slice(pinnedNotes).map((note, index) => noteCard(note, pinnedNotes + index))}
     </div>
   </section>;

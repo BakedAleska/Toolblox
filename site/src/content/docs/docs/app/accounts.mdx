@@ -698,8 +698,9 @@ Accounts are ordered by `sortAccounts` from `logic.ts`: `last_played` sorts by `
 Text notes have their own **Notes** section in the sticky header, so they stay on screen while the
 accounts scroll. Past a third of the window's height, the section scrolls on its own. `listEntries`
 and `noteEntry` give notes the shape of an account, so they pin, sort, reorder, tag, and search the
-same way, among themselves. They have a **Copy note** button, but no checkbox, status, or
-**Join** button, and their menu holds **Move up**, **Move down**, and **Delete note**.
+same way, among themselves. A saved note can't be edited.
+Selecting its text or **Copy note** copies it. Notes have no checkbox, status, or **Join** button, and
+their menu holds the tag picker, **Move up**, **Move down**, and **Delete note**.
 
 **Remove** opens a confirmation ("Removes the account and its saved session from this device.")
 and calls `bridge.removeAccount`. On the Rust side, `remove_account` deletes the account from

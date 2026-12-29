@@ -4,15 +4,7 @@ use std::fmt;
 use zeroize::Zeroize;
 
 /// Keychain and Credential Manager service name for Roblox sessions.
-const SERVICE: &str = "Toolblox";
-
-/// Start of every Roblox session cookie value, in lowercase.
-pub(crate) const SESSION_COOKIE_MARKER: &str = "_|warning:";
-
-/// Whether text contains a Roblox session cookie value, ignoring case.
-pub(crate) fn contains_session_cookie(text: &str) -> bool {
-    text.to_ascii_lowercase().contains(SESSION_COOKIE_MARKER)
-}
+const SERVICE: &str = crate::edition::STORE;
 
 /// A Roblox session cookie. Its `Debug` output is redacted and its memory is zeroed on drop.
 pub struct Secret(String);
@@ -67,7 +59,10 @@ impl fmt::Display for CredentialError {
             ),
             Self::Platform => write!(
                 formatter,
-                "Toolblox couldn't access secure session storage. Is the credential store unlocked?"
+                concat!(
+                    app_name!(),
+                    " couldn't access secure session storage. Is the credential store unlocked?"
+                )
             ),
         }
     }
@@ -174,10 +169,14 @@ pub(crate) mod tests {
     const SECRET_ACCESS: &[(&str, &[(&str, usize)])] = &[
         (
             ".expose()",
-            &[("app_commands.rs", 1), ("login.rs", 1), ("roblox.rs", 1)],
+            &[
+                ("account_commands.rs", 1),
+                ("login.rs", 1),
+                ("roblox.rs", 1),
+            ],
         ),
         (".set_cookie(", &[("login.rs", 1)]),
-        (".expose_secret()", &[("app_commands.rs", 2)]),
+        (".expose_secret()", &[("account_commands.rs", 2)]),
         ("cookie_header(", &[("roblox.rs", 5)]),
         ("keyring::", &[("credentials.rs", 4)]),
         ("get_password", &[("credentials.rs", 1)]),
@@ -246,16 +245,5 @@ pub(crate) mod tests {
              widget, a log, or a non-Roblox host, then update SECRET_ACCESS.\n{}",
             problems.join("\n")
         );
-    }
-
-    #[test]
-    fn session_cookies_are_detected_in_any_case() {
-        assert!(contains_session_cookie(
-            r#"{"value":"_|WARNING:-DO-NOT-SHARE-THIS.--Sharing|_ABC"}"#
-        ));
-        assert!(contains_session_cookie("_|warning:-do-not-share-this"));
-        assert!(!contains_session_cookie(
-            r#"{"name":".ROBLOSECURITY docs"}"#
-        ));
     }
 }

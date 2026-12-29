@@ -17,7 +17,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
-use crate::credentials::SESSION_COOKIE_MARKER as COOKIE_MARKER;
+/// Start of every Roblox session cookie value, in lowercase.
+const COOKIE_MARKER: &str = "_|warning:";
+
+/// Whether text contains a Roblox session cookie value, ignoring case.
+pub(crate) fn contains_session_cookie(text: &str) -> bool {
+    text.to_ascii_lowercase().contains(COOKIE_MARKER)
+}
 
 /// Name of the current log file.
 const FILE_NAME: &str = "toolblox.log";
@@ -413,6 +419,17 @@ fn is_word_byte(byte: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_cookies_are_detected_in_any_case() {
+        assert!(contains_session_cookie(
+            r#"{"value":"_|WARNING:-DO-NOT-SHARE-THIS.--Sharing|_ABC"}"#
+        ));
+        assert!(contains_session_cookie("_|warning:-do-not-share-this"));
+        assert!(!contains_session_cookie(
+            r#"{"name":".ROBLOSECURITY docs"}"#
+        ));
+    }
 
     const COOKIE: &str = "_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_ABCDEF0123";
 

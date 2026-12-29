@@ -11,7 +11,8 @@ interface Props {
   description?: string;
 }
 
-const { title, description = "A free, open-source Roblox account manager. No injection, and your data stays on your device." } = Astro.props;
+const { title, description = "Toolblox Sparrow runs several Roblox clients at once, with no account manager and no sign-in. Toolblox adds an account manager. Both are free and open source." } = Astro.props;
+const pageTitle = title ? `${title} · Toolblox` : "Toolblox · Run several Roblox clients at once";
 const repo = "https://github.com/BakedAleska/Toolblox";
 ---
 
@@ -20,8 +21,13 @@ const repo = "https://github.com/BakedAleska/Toolblox";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title ? `${title} · Toolblox` : "Toolblox"}</title>
+    <title>{pageTitle}</title>
     <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Toolblox" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site)} />
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <script is:inline>
       const platform = navigator.userAgentData?.platform || navigator.platform || "";
@@ -51,10 +57,10 @@ const repo = "https://github.com/BakedAleska/Toolblox";
           <img src="/logo.svg" alt="" width="24" height="24" />
           Toolblox
         </a>
+        <a href="/#apps" class="hidden text-sm text-muted-foreground hover:text-foreground sm:inline">Apps</a>
         <a href="/#commitments" class="hidden text-sm text-muted-foreground hover:text-foreground sm:inline">Commitments</a>
         <a href="/#widgets" class="hidden text-sm text-muted-foreground hover:text-foreground sm:inline">Widgets</a>
         <a href="/#faq" class="hidden text-sm text-muted-foreground hover:text-foreground sm:inline">FAQ</a>
-        <a href="/#download" class="hidden text-sm text-muted-foreground hover:text-foreground sm:inline">Download</a>
         <button type="button" data-theme-toggle class={buttonVariants({ size: "icon-sm", variant: "ghost" })} aria-label="Theme: System" title="Theme: System">
           <Monitor className="hidden in-data-[theme=system]:block" aria-hidden="true" />
           <Sun className="hidden in-data-[theme=light]:block" aria-hidden="true" />
@@ -72,8 +78,9 @@ const repo = "https://github.com/BakedAleska/Toolblox";
     <footer class="border-t">
       <div class="mx-auto flex max-w-5xl flex-col items-center gap-4 px-4 py-8 text-center text-sm text-muted-foreground">
         <nav class="flex flex-wrap justify-center gap-x-6 gap-y-2" aria-label="Footer">
+          <a href="/#apps" class="hover:text-foreground">Compare apps</a>
           <a href="/#download" class="hover:text-foreground">Download</a>
-          <a href="/docs/" class="hover:text-foreground">Widget docs</a>
+          <a href="/docs/" class="hover:text-foreground">Docs</a>
           <a href="/stats/" class="hover:text-foreground">Stats</a>
           <a href="/legal/" class="hover:text-foreground">Legal</a>
           <a href={repo} class="hover:text-foreground">Source code</a>
@@ -86,7 +93,7 @@ const repo = "https://github.com/BakedAleska/Toolblox";
     <aside class="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur" aria-label="Payment warning">
       <p class="mx-auto flex max-w-5xl items-center justify-center gap-2 px-4 py-2 text-center text-xs text-muted-foreground sm:text-sm">
         <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-        <span>Toolblox is free and open source. If anyone asks you to pay for it, <a href={`${repo}/issues`} class="font-medium text-foreground underline underline-offset-4">report it</a>.</span>
+        <span>Toolblox and Toolblox Sparrow are free and open source. If anyone asks you to pay, <a href={`${repo}/issues`} class="font-medium text-foreground underline underline-offset-4">report it</a>.</span>
       </p>
     </aside>
 

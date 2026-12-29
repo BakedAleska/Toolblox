@@ -1,6 +1,7 @@
 import { ChevronDown, KeyRound, Maximize2, Play, Star } from "lucide-react";
 import { useEffect, useState, type PointerEvent } from "react";
 import { bridge } from "@/bridge";
+import { edition } from "@/edition";
 import { cn } from "@/lib/utils";
 import { accountName, relativeTime, sortAccounts } from "@/logic";
 import { Avatar, IconButton, Spinner, placeLabel, type ScreenProps } from "@/shared";
@@ -30,7 +31,7 @@ export function MiniWindow({ state, join, joining, cancelJoin, signIn, exit, not
 
   return <div className="flex h-full flex-col overflow-hidden bg-background">
     <div className="flex h-10 shrink-0 cursor-grab items-center gap-1 px-1.5 select-none active:cursor-grabbing" onPointerDown={drag}>
-      <img src={`${import.meta.env.BASE_URL}assets/logo.svg`} alt="" width="18" height="18" className="mx-1 shrink-0" />
+      <img src={edition.logo} alt="" width="18" height="18" className="mx-1 shrink-0" />
       <button type="button" aria-expanded={open} aria-controls="mini-accounts" onClick={() => setOpen((value) => !value)}
         className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
         <span className="truncate"><span className="font-medium tabular-nums">{playing}</span> of {accounts.length} in game</span>

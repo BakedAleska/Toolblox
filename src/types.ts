@@ -208,8 +208,12 @@ export interface RecentPlace {
   name?: string;
 }
 
+/** Which app a build is. */
+export type EditionId = "toolblox" | "sparrow" | "canary";
+
 export interface AppState {
   version: string;
+  edition: EditionId;
   channel: "stable" | "canary";
   platform: "windows" | "macos";
   widgetsPath: string;

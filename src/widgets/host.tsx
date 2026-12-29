@@ -12,13 +12,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { bridge, describeError } from "@/bridge";
+import { edition, hasAccounts } from "@/edition";
 import { cn } from "@/lib/utils";
-import { AccountCard, AccountName, Avatar, ChoiceRow, EmptyState, Group, IconButton, Modal, Panel, SectionTitle, SettingRow, SliderRow, Spinner, StatTile, SwitchRow } from "@/shared";
+import { AccountCard, AccountName, Avatar, ChoiceRow, EmptyState, Group, IconButton, Modal, Panel, SectionTitle, SettingRow, SliderRow, Spinner, StatTile, SwitchRow, WidgetFrame } from "@/shared";
 import { system } from "@/widgets/kit";
 import { createShare } from "@/widgets/share";
 import type { Account, AppRoute, AppState, LogLevel, WidgetSummary } from "@/types";
 
 const logLevels: LogLevel[] = ["debug", "info", "warn", "error"];
+
+/** Shown when a widget joins in an app without the account manager. */
+const JOIN_UNAVAILABLE = `${edition.name} can't join with accounts. Is Toolblox installed for that?`;
 
 /** Core screens a widget can replace. Toolblox Settings can't be replaced. */
 export type CoreScreen = "dashboard" | "accounts" | "widgets";
@@ -126,7 +130,7 @@ const ui = {
   system: { ...system, usePopout: () => useContext(WidgetPageContext)?.popout ?? false },
 };
 
-function createApi(widget: WidgetSummary, sessionId?: string) {
+export function createApi(widget: WidgetSummary, sessionId?: string) {
   const id = widget.id;
   const requireState = () => { if (!appState) throw new Error("Toolblox state isn't loaded yet."); return appState; };
   return {
@@ -140,7 +144,8 @@ function createApi(widget: WidgetSummary, sessionId?: string) {
     navigate: (route: AppRoute) => actions?.navigate(route),
     notify: (message: string, kind?: ToastKind) => actions?.notify(message, kind),
     refresh: () => actions?.refresh() ?? Promise.resolve(),
-    join: (accountIds: number[]) => actions?.join(accountIds),
+    /** Joins with the accounts. An app without the account manager says so instead. */
+    join: (accountIds: number[]) => hasAccounts ? actions?.join(accountIds) : actions?.notify(JOIN_UNAVAILABLE, "error"),
     replaceScreen: (screen: CoreScreen, component: ComponentType) => {
       screens.set(screen, { widgetId: id, value: component, order: 0 }); emit();
       return track(id, () => { if (screens.get(screen)?.widgetId === id) screens.delete(screen); });
@@ -258,6 +263,17 @@ export class WidgetBoundary extends Component<{ widgetId: string; children: Reac
     const name = appState?.installedWidgets.find(({ id }) => id === this.props.widgetId)?.name ?? this.props.widgetId;
     return <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">{name} failed to render. Does reinstalling it help? ({this.state.error})</p>;
   }
+}
+
+/** The `dashboard.sections` slot and the tiles of sandboxed widgets, at the end of the first page. */
+export function WidgetSections({ state }: { state: AppState }) {
+  return <>
+    <WidgetSlot name="dashboard.sections" props={{}} wrap={(children) => <div className="flex flex-col gap-4">{children}</div>} />
+    {state.installedWidgets.filter(({ enabled, hasDashboardTile }) => enabled && hasDashboardTile).map((widget) => <section key={widget.id} className="flex flex-col gap-2">
+      <SectionTitle><span className="inline-flex items-center gap-2">{widget.name}<FromWidget name={widget.name} /></span></SectionTitle>
+      <WidgetFrame widget={widget} surface="dashboard" title={`${widget.name} dashboard`} />
+    </section>)}
+  </>;
 }
 
 /** Renders every widget contribution for a slot, or only `widgetId`'s when it's set. Outside

@@ -51,15 +51,17 @@ signed catalogue, so an unpacked folder never loads in a downloaded copy of the 
 
 ```sh
 npm install
-npm run tauri dev
+npm run app
 ```
 
-`npm run tauri dev` compiles the Rust host in debug mode and starts the Vite dev server for the
-interface. Debug builds differ from release builds in three ways that matter here:
+`npm run app` compiles the Rust host in debug mode and starts the Vite dev server for the interface.
+It runs as **Toolblox Canary**, a separate app with its own name, icon, and widgets. It uses the
+accounts and settings of an installed Toolblox, unless `TOOLBLOX_DATA_DIR` names another folder. `npm run app:sparrow` runs Toolblox Sparrow
+instead, which has no accounts. Try a widget in both, because the catalogue is shared.
+
+Debug builds differ from release builds in two ways that matter here:
 
 - They skip the startup update check, so the app opens straight away.
-- They report the `canary` channel, which adds a `-canary` suffix to the version in the window's
-  corner.
 - They accept widget folders without the `.installed.json` record that catalogue installs write.
   A release build rejects such a folder with "Widget … is missing install metadata."
 
@@ -70,34 +72,36 @@ data. Neither loads widgets from the widgets folder. In both, `request` returns 
 
 ## Find the widgets folder
 
-Widgets live in the `widgets` folder inside the Toolblox data folder:
+Widgets live in the `widgets` folder inside the app's data folder. For `npm run app`:
 
 | Platform | Widgets folder |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\Toolblox\widgets` |
-| macOS | `~/Library/Application Support/Toolblox/widgets` |
+| Windows | `%LOCALAPPDATA%\Toolblox Canary\widgets` |
+| macOS | `~/Library/Application Support/Toolblox Canary/widgets` |
+
+For `npm run app:sparrow`, the folder is named `Toolblox Sparrow` instead.
 
 To open the data folder from Toolblox, select **Open app folder** in the header of
 **Settings > About**.
 
 Debug builds also honour the `TOOLBLOX_DATA_DIR` environment variable. When it's set, Toolblox
 uses that folder as its data folder, so widgets live in `$TOOLBLOX_DATA_DIR/widgets`. This is
-useful for keeping test accounts, settings, and widget data apart from the copy of Toolblox you use
-day to day. Accounts' Roblox sessions are still kept in the operating system's credential store.
+useful for starting a test from empty settings and widget data. Accounts' Roblox sessions are still
+kept in the operating system's credential store.
 
 <Tabs>
 <TabItem label="Windows (PowerShell)">
 
 ```powershell
 $env:TOOLBLOX_DATA_DIR = "$HOME\toolblox-dev-data"
-npm run tauri dev
+npm run app
 ```
 
 </TabItem>
 <TabItem label="macOS">
 
 ```sh
-TOOLBLOX_DATA_DIR="$HOME/toolblox-dev-data" npm run tauri dev
+TOOLBLOX_DATA_DIR="$HOME/toolblox-dev-data" npm run app
 ```
 
 </TabItem>
@@ -350,7 +354,7 @@ app unusable. Safe mode starts Toolblox with every widget off for one session:
   a second `--` reach the app:
 
   ```sh
-  npx tauri dev -- -- --safe-mode
+  npx tauri dev --config src-tauri/tauri.canary.conf.json -- -- --safe-mode
   ```
 
 - **From the data folder**, create an empty file named `safe-mode-next-launch` in the data folder,

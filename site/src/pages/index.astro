@@ -1,67 +1,162 @@
 ---
 import Site from "../layouts/Site.astro";
+import DownloadLink from "../components/DownloadLink.astro";
 import GitHubIcon from "../components/GitHubIcon.astro";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight, ChevronDown, CircleHelp, Download, Eye, Hammer, HardDrive, Laptop, Monitor, Puzzle, ShieldCheck } from "lucide-react";
+import { APP_FILES, latestRelease, RELEASES_URL, type App, type Release } from "../stats";
+import { ArrowRight, Check, ChevronDown, CircleHelp, Download, Eye, Hammer, HardDrive, Minus, Puzzle, ShieldCheck } from "lucide-react";
 
 const repo = "https://github.com/BakedAleska/Toolblox";
-const installer = `${repo}/releases/latest/download/Toolblox-Setup.exe`;
-const macInstaller = `${repo}/releases/latest/download/Toolblox.dmg`;
+
+/** The latest release's file names when the site was built. Empty when GitHub can't be reached. */
+const available = await fetch(RELEASES_URL)
+  .then((response) => (response.ok ? response.json() : []))
+  .then((releases: Release[]) => latestRelease(releases)?.assets.map(({ name }) => name) ?? [])
+  .catch((): string[] => []);
+const pending = [`${APP_FILES.sparrow}-Setup.exe`, `${APP_FILES.sparrow}.dmg`].some((file) => !available.includes(file));
+
+/** The two public apps, compared row by row. */
+const apps: { id: App; name: string; logo: string; summary: string; audience: string; does: string[]; doesNot: string[] }[] = [
+  {
+    id: "sparrow",
+    name: "Toolblox Sparrow",
+    logo: "/logo-sparrow.svg",
+    summary: "Several Roblox clients at once, plus widgets",
+    audience: "Players who want more than one Roblox client open.",
+    does: ["Runs several Roblox clients at once", "Installs reviewed widgets", "Updates automatically"],
+    doesNot: ["No account manager", "No sign-in, and no Roblox session stored", "No connection to Roblox's web services"],
+  },
+  {
+    id: "toolblox",
+    name: "Toolblox",
+    logo: "/logo.svg",
+    summary: "The full app, with an account manager",
+    audience: "Players who also want to manage several Roblox accounts.",
+    does: ["Runs several Roblox clients at once", "Installs reviewed widgets", "Updates automatically", "Keeps your accounts in one list, with notes and groups", "Opens the account you choose in the game you choose"],
+    doesNot: ["Never sees your password: sign-in uses Roblox's own page", "Never sends sessions anywhere but Roblox"],
+  },
+];
 
 /** The core commitments from `PRODUCT.md`, each linked to the evidence for it. */
 const commitments = [
-  { icon: Eye, title: "Free and open source", text: "No ads or paid features. Every line of source code is public under the MIT License, and every release is built from it in the open.", link: { label: "Source code", href: repo } },
-  { icon: ShieldCheck, title: "No injection", text: "Toolblox never injects code into Roblox, reads or changes its memory, or provides exploits or cheats. It signs in through Roblox's own page and launches Roblox the same way the Roblox website does.", link: { label: "Launch code", href: `${repo}/blob/main/src-tauri/src/roblox.rs` } },
-  { icon: HardDrive, title: "Data stays on your device", text: "Accounts and settings are stored on your computer and logins in its secure storage: {storage}. There's no Toolblox server or telemetry, and Toolblox connects only to Roblox and GitHub.", link: { label: "Every connection", href: "/legal/#network-connections" } },
+  { icon: Eye, title: "Free and open source", text: ["No ads or paid features. Every line of source code is public under the MIT License, and every release of both apps is built from it in the open."], link: { label: "Source code", href: repo } },
+  { icon: ShieldCheck, title: "No injection", text: ["Neither app injects code into Roblox, reads or changes its memory, or provides exploits or cheats. Both open the Roblox app you already have."], link: { label: "Multi Roblox code", href: `${repo}/blob/main/src-tauri/src/multi_instance.rs` } },
+  { icon: HardDrive, title: "Data stays on this device", text: [
+    "There's no Toolblox server or telemetry, and settings are stored on this device.",
+    "Toolblox Sparrow is built without the sign-in code, stores no Roblox session, and connects only to toolblox.dev and GitHub, for updates and widgets.",
+    "Toolblox stores accounts on this device and sessions in {storage}. It also connects to Roblox.",
+    "Installed widgets can connect to services their authors choose.",
+  ], link: { label: "Every connection", href: "/legal/#network-connections" } },
 ];
 
+/** The widgets in the catalogue, read from `widgets/` so this list matches what the store offers.
+ * Each description is cut to its opening statement. */
+const manifests = import.meta.glob<{ id: string; name: string; description: string; icon: string }>("../../../widgets/*/widget.json", { eager: true, import: "default" });
+const icons = import.meta.glob<string>("../../../widgets/*/icon.*", { eager: true, query: "?url&no-inline", import: "default" });
+const widgets = Object.entries(manifests).map(([path, { name, description, icon }]) => ({
+  name,
+  description: `${description.split(/[.:](?:\s|$)/)[0]}.`,
+  icon: icons[path.replace("widget.json", icon)],
+  windowsOnly: description.includes("Windows only."),
+}));
+
 const questions = [
-  { question: "Is Toolblox free?", answer: "Yes. Toolblox is free, with no advertisements or paid features, and is released under the MIT License." },
-  { question: "Can Toolblox see my password?", answer: "No. Accounts are added through Roblox's own sign-in page. Toolblox stores only the login token Roblox provides, keeps it in your computer's secure storage, and never sends it anywhere other than Roblox." },
-  { question: "Does Toolblox inject into Roblox?", answer: "No. Toolblox never injects code into Roblox, reads or changes its memory, or provides exploits, cheats, or any in-game advantage. It launches Roblox the same way the Roblox website does, so it shouldn't break any Roblox rules and is safe to use. Roblox decides how its Terms of Use are enforced, so no outside app can promise how they'll be applied. Widgets are reviewed before they're listed and can never inject code into Roblox or provide exploits or cheats. A widget can use permissions Toolblox itself doesn't, such as contacting approved websites, and the app lists each widget's permissions before it's installed." },
-  { question: "Does my data leave my computer?", answer: "Not to Toolblox. There's no Toolblox server, account service, or telemetry. The app connects only to Roblox, to sign in and join games, and to GitHub, to check for updates and widgets. The privacy policy lists every connection, and the source code shows them." },
+  { question: "Which app should I pick?", answer: "Pick Toolblox Sparrow to run several Roblox clients at once and use widgets. Pick Toolblox if you also want to keep several Roblox accounts in one list and open each one from the app. You can install both." },
+  { question: "Does Toolblox Sparrow need my Roblox login?", answer: "No. Toolblox Sparrow has no sign-in page, and the sign-in code isn't in the app. You sign in to Roblox itself, in its own app or on its website, as you already do." },
+  { question: "How do I use different accounts at once without an account manager?", answer: "Each Roblox client keeps the account it was started with. On Windows, sign in to a different account in each browser profile, then start a game from each one while Toolblox Sparrow is running. On macOS, the Roblox website can't start a second client, so use the Open Roblox button in the app. It opens a client with the account Roblox remembers." },
+  { question: "Can I move from one app to the other?", answer: "Yes. Install the other app at any time. The two are separate and don't share data, so settings and widgets are set up again in each one, and accounts are added in Toolblox by signing in. Removing one doesn't affect the other. If you already use Toolblox, nothing changes: it keeps its accounts and still updates automatically." },
+  { question: "Are the apps free?", answer: "Yes. Toolblox and Toolblox Sparrow are free, with no advertisements or paid features, and are released under the MIT License." },
+  { question: "Can Toolblox see my password?", answer: "No. Toolblox Sparrow has no sign-in at all. In Toolblox, accounts are added through Roblox's own sign-in page. Toolblox stores only the login token Roblox provides, keeps it in your computer's secure storage, and never sends it anywhere other than Roblox." },
+  { question: "Do the apps inject into Roblox?", answer: "No. Neither app injects code into Roblox, reads or changes its memory, or provides exploits, cheats, or any in-game advantage. To allow several clients, the app releases the lock Roblox uses to keep a second client from opening. That shouldn't break any Roblox rules, and both apps are safe to use. Roblox decides how its Terms of Use are enforced, so no outside app can promise how they'll be applied. Widgets are reviewed before they're listed and can never inject code into Roblox or provide exploits or cheats. A widget can use permissions the app itself doesn't, such as contacting approved websites, and the app lists each widget's permissions before it's installed." },
+  { question: "Does my data leave my computer?", answer: "Not to us. There's no Toolblox server, account service, or telemetry. Both apps connect to toolblox.dev and GitHub to check for updates and widgets. Toolblox also connects to Roblox, to sign in and join games. Toolblox Sparrow doesn't connect to Roblox's web services. Installed widgets can connect to services their authors choose. The privacy policy lists every connection, and the source code shows them." },
   { os: "windows", question: "Why does Windows show a warning?", answer: "Windows shows this warning for applications from publishers it doesn't recognize yet, and Toolblox doesn't currently have a paid code-signing certificate. Select More info, then Run anyway, but only for a file downloaded from this site or the official GitHub page." },
-  { question: "Is Toolblox made by Roblox?", answer: "No. Toolblox is an independent project and isn't affiliated with or endorsed by Roblox Corporation." },
-  { os: "mac", question: "Why does macOS say it can't verify Toolblox?", answer: "macOS shows this for apps that aren't notarized by Apple, and Toolblox doesn't currently have a paid Apple Developer ID. Select Done, then open System Settings, Privacy & Security, and select Open Anyway, but only for a file downloaded from this site or the official GitHub page." },
-  { question: "Is a macOS version available?", answer: "Yes. Toolblox runs on Apple silicon and Intel Macs with the same features as on Windows, including multiple Roblox instances. Download the universal macOS app below." },
+  { os: "mac", question: "Why does macOS say it can't verify the app?", answer: "macOS shows this for apps that aren't notarized by Apple, and Toolblox doesn't currently have a paid Apple Developer ID. Select Done, then open System Settings, Privacy & Security, and select Open Anyway, but only for a file downloaded from this site or the official GitHub page." },
+  { question: "Are the apps made by Roblox?", answer: "No. Toolblox is an independent project and isn't affiliated with or endorsed by Roblox Corporation." },
+  { question: "Is there a macOS version?", answer: "Yes. Both apps run on Apple silicon and Intel Macs, including multiple Roblox clients. Some widgets are Windows only." },
 ];
 
 /** Hides a question from visitors on the other operating system. */
 const questionClass = { windows: "mac:hidden", mac: "windows:hidden" } as const;
 
 /** Hero titles, typed in order. The first is the static title. */
-const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "Your logins. Your device.", "No ads, no catch, no key.", "It just stays out of the way."];
+const titles = ["Run several Roblox clients at once.", "No accounts. No sign-in.", "Add widgets for your games.", "No ads, no catch, no key.", "It just stays out of the way."];
 ---
 
 <Site>
       <section class="mx-auto flex max-w-5xl flex-col items-center gap-6 px-4 pt-16 pb-12 text-center sm:pt-24">
+        <p class="rise flex items-center gap-2 font-medium"><img src="/logo-sparrow.svg" alt="" width="28" height="28" />Toolblox Sparrow</p>
         <h1 class="rise grid max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
           <span class="sr-only">{titles[0]}</span>
           {titles.map((title) => <span aria-hidden="true" class="invisible col-start-1 row-start-1">{title}</span>)}
           <span aria-hidden="true" class="col-start-1 row-start-1"><span data-typed data-titles={JSON.stringify(titles)}>{titles[0]}</span><span data-caret class="caret ml-[0.04em] inline-block h-[0.9em] w-[0.06em] min-w-[2px] bg-foreground align-[-0.1em]"></span></span>
         </h1>
         <p class="rise max-w-2xl text-lg text-pretty text-muted-foreground" style="--i: 1">
-          A free desktop app for managing Roblox accounts. Run several at once, tune how each one launches, and add widgets for the games you play as they're released.
+          A free desktop app that runs several Roblox clients at once and adds widgets for the games you play. No account manager, no sign-in.
         </p>
         <div class="rise grid w-full max-w-md grid-cols-1 gap-3 sm:grid-cols-2" style="--i: 2">
-          <span class="contents mac:hidden"><a href={installer} class={buttonVariants({ size: "lg", className: "h-10 w-full px-4" })}><Download />Download for Windows</a></span>
-          <span class="hidden mac:contents"><a href={macInstaller} data-mac-hero class={buttonVariants({ size: "lg", className: "h-10 w-full px-4" })}><Download />Download for macOS</a></span>
+          <DownloadLink app="sparrow" available={available} size="lg" class="h-10 w-full px-4" />
           <a href={repo} class={buttonVariants({ size: "lg", variant: "outline", className: "h-10 w-full px-4" })}><GitHubIcon />View source code</a>
         </div>
+        <p data-pending hidden={!pending} class="rise text-sm text-muted-foreground" style="--i: 2">Toolblox Sparrow downloads start with its first release.</p>
+        <p class="rise text-sm text-pretty text-muted-foreground" style="--i: 2">
+          Already use Toolblox, or want an account manager too? <a href="#toolblox" class="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">Get Toolblox<ArrowRight className="size-3.5" aria-hidden="true" /></a>
+        </p>
         <ul class="rise flex justify-center gap-3" style="--i: 3" aria-label="Commitments">
           {commitments.map(({ icon: Icon, title }) => (
             <li><a href="#commitments" aria-label={title} title={title} class="flex size-9 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"><Icon className="size-5" aria-hidden="true" /></a></li>
           ))}
         </ul>
         <p class="rise text-sm text-muted-foreground" style="--i: 3">
-          Free for Windows and macOS<span data-release-version hidden></span>
+          Free for Windows and macOS<span data-release-version="sparrow" hidden></span>
         </p>
         <div class="rise mt-6 w-full" style="--i: 4">
-          <div data-preview-box class="h-[560px] overflow-hidden rounded-xl bg-background ring-1 ring-border">
-            <iframe data-preview src="/preview/index.html?showcase" title="Toolblox, running on sample accounts" class="h-[560px] w-full origin-top-left"></iframe>
+          <div class="mb-3 flex justify-center gap-1" role="group" aria-label="App to preview">
+            {apps.map(({ id, name, logo }) => (
+              <button type="button" data-preview-switch={id} aria-pressed={id === "sparrow" ? "true" : "false"} class={buttonVariants({ variant: "ghost", className: "text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground" })}><img src={logo} alt="" width="16" height="16" />{name}</button>
+            ))}
           </div>
-          <p class="mt-3 text-sm text-muted-foreground">Interactive preview with sample accounts. Nothing here connects to Roblox.</p>
+          <div data-preview-box class="h-[560px] overflow-hidden rounded-xl bg-background ring-1 ring-border">
+            <iframe data-preview="sparrow" src="/preview/sparrow/index.html?showcase" title="Toolblox Sparrow preview" class="h-[560px] w-full origin-top-left"></iframe>
+            <iframe data-preview="toolblox" data-src="/preview/index.html?showcase" title="Toolblox preview, with sample accounts" hidden class="h-[560px] w-full origin-top-left"></iframe>
+          </div>
+          <p class="mt-3 text-sm text-muted-foreground">Interactive preview with sample data. Nothing here connects to Roblox.</p>
+        </div>
+      </section>
+
+      <section id="apps" class="scroll-mt-14 border-t">
+        <div class="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-24">
+          <div class="mx-auto flex max-w-2xl flex-col gap-4 text-center">
+            <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">Choose your app.</h2>
+            <p class="text-lg text-pretty text-muted-foreground">The account manager is optional. Start with Toolblox Sparrow, or choose Toolblox if you want one.</p>
+          </div>
+          <div class="grid gap-4 md:grid-cols-2 md:gap-y-0">
+            {apps.map(({ id, name, logo, summary, audience, does, doesNot }) => (
+              <article id={id} aria-labelledby={`${id}-name`} class="flex scroll-mt-20 flex-col gap-6 rounded-xl bg-card p-6 ring-1 ring-border md:row-span-5 md:grid md:grid-rows-subgrid">
+                <header class="flex items-center gap-3">
+                  <img src={logo} alt="" width="48" height="48" class="shrink-0" />
+                  <div>
+                    <h3 id={`${id}-name`} class="text-lg font-semibold">{name}</h3>
+                    <p class="text-sm text-muted-foreground">{summary}</p>
+                  </div>
+                </header>
+                <div class="flex flex-col gap-2 border-t pt-6">
+                  <h4 class="text-sm font-medium">Who it's for</h4>
+                  <p class="text-sm text-muted-foreground">{audience}</p>
+                </div>
+                {[{ heading: "What it does", items: does, Icon: Check }, { heading: "What it doesn't do", items: doesNot, Icon: Minus }].map(({ heading, items, Icon }) => (
+                  <div class="flex flex-col gap-2 border-t pt-6">
+                    <h4 class="text-sm font-medium">{heading}</h4>
+                    <ul class="flex flex-col gap-2 text-sm text-muted-foreground">
+                      {items.map((item) => <li class="flex gap-2"><Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{item}</li>)}
+                    </ul>
+                  </div>
+                ))}
+                <DownloadLink app={id} available={available} variant={id === "sparrow" ? "default" : "outline"} class="w-full" />
+              </article>
+            ))}
+          </div>
+          <p class="text-center text-sm text-pretty text-muted-foreground">Both can be installed on the same computer. They're separate apps and don't share data.</p>
         </div>
       </section>
 
@@ -71,7 +166,7 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
             <p class="flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground"><GitHubIcon />Commitments</p>
             <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">Transparent by design.</h2>
             <p class="text-lg text-pretty text-muted-foreground">
-              An account manager holds your Roblox logins, so its promises should be easy to check. Each one below links to the code or policy behind it.
+              Promises are easy to make, so these come with evidence. Each one covers both apps and links to the code or policy behind it.
             </p>
           </div>
           <ul class="grid gap-4 md:grid-cols-3">
@@ -79,8 +174,8 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
               <li class="flex flex-col gap-3 rounded-xl bg-card p-6 ring-1 ring-border">
                 <span class="flex size-9 items-center justify-center rounded-lg bg-muted"><Icon className="size-4" /></span>
                 <h3 class="font-medium">{title}</h3>
-                <p class="text-sm text-muted-foreground">
-                  {text.split("{storage}").map((part, index) => (
+                {text.map((paragraph) => <p class="text-sm text-muted-foreground">
+                  {paragraph.split("{storage}").map((part, index) => (
                     <Fragment>
                       {index > 0 && (
                         <Fragment><span class="hidden windows:inline">Windows Credential Manager</span><span class="hidden mac:inline">the macOS Keychain</span><span class="hidden other:inline">Windows Credential Manager or the macOS Keychain</span></Fragment>
@@ -88,14 +183,14 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
                       {part}
                     </Fragment>
                   ))}
-                </p>
+                </p>)}
                 <a href={link.href} class="mt-auto inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline">{link.label}<ArrowRight className="size-3.5" /></a>
               </li>
             ))}
           </ul>
           <details class="group rounded-xl bg-card ring-1 ring-border">
             <summary class="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-              <Hammer className="size-4" />Build Toolblox yourself or verify a download
+              <Hammer className="size-4" />Build the apps yourself or verify a download
               <span class="ml-auto text-xs font-normal text-muted-foreground">For developers</span>
               <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
             </summary>
@@ -105,16 +200,16 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
                 <pre class="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm leading-6"><code><span class="text-muted-foreground select-none">$ </span>git clone {repo}
 <span class="text-muted-foreground select-none">$ </span>cd Toolblox
 <span class="text-muted-foreground select-none">$ </span>npm install
-<span class="text-muted-foreground select-none">$ </span>npm run tauri dev</code></pre>
+<span class="text-muted-foreground select-none">$ </span>npm run app:sparrow</code></pre>
                 <p class="text-xs text-muted-foreground">Needs Node.js 22, Rust, and the <a href="https://tauri.app/start/prerequisites/" class="underline underline-offset-4">Tauri prerequisites</a>.</p>
               </div>
               <div class="flex flex-col gap-2">
                 <p class="text-sm font-medium">Verify a download</p>
-                <pre class="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm leading-6"><code><span class="mac:hidden"><span class="text-muted-foreground select-none">PS&gt; </span>Get-FileHash .\Toolblox-Setup.exe
-</span><span class="windows:hidden"><span class="text-muted-foreground select-none">$ </span>shasum -a 256 Toolblox.dmg</span></code></pre>
+                <pre class="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm leading-6"><code><span class="mac:hidden"><span class="text-muted-foreground select-none">PS&gt; </span>Get-FileHash .\Toolblox*Setup.exe
+</span><span class="windows:hidden"><span class="text-muted-foreground select-none">$ </span>shasum -a 256 Toolblox*.dmg</span></code></pre>
                 <p class="text-xs text-muted-foreground">Compare the result with the SHA-256 on the <a href={`${repo}/releases`} class="underline underline-offset-4">release page</a>.</p>
                 <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  <a href={`${repo}/blob/main/src-tauri/src/credentials.rs`} class="inline-flex items-center gap-1 underline-offset-4 hover:underline">Login storage code<ArrowRight className="size-3" /></a>
+                  <a href={`${repo}/blob/main/src-tauri/src/credentials.rs`} class="inline-flex items-center gap-1 underline-offset-4 hover:underline">Toolblox login storage code<ArrowRight className="size-3" /></a>
                   <a href={`${repo}/blob/main/.github/workflows/release.yml`} class="inline-flex items-center gap-1 underline-offset-4 hover:underline">Release workflow<ArrowRight className="size-3" /></a>
                   <a href={`${repo}/blob/main/CONTRIBUTING.md`} class="inline-flex items-center gap-1 underline-offset-4 hover:underline">Contributing guide<ArrowRight className="size-3" /></a>
                 </div>
@@ -128,13 +223,28 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
       </section>
 
       <section id="widgets" class="scroll-mt-14 border-t">
-        <div class="mx-auto flex max-w-2xl flex-col items-center gap-4 px-4 py-24 text-center">
-          <p class="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Puzzle className="size-4" />Widgets</p>
-          <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Extensible with widgets.</h2>
-          <p class="text-pretty text-muted-foreground">
-            Widgets will add tools for individual games. Each one is reviewed and signed before it's listed in the app. None are available yet, and developers can start with the widget documentation.
-          </p>
-          <a href="/docs/" class={buttonVariants({ variant: "outline" })}>Widget documentation<ArrowRight /></a>
+        <div class="mx-auto flex max-w-5xl flex-col items-center gap-12 px-4 py-24">
+          <div class="flex max-w-2xl flex-col items-center gap-4 text-center">
+            <p class="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Puzzle className="size-4" />Widgets</p>
+            <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Extensible with widgets.</h2>
+            <p class="text-pretty text-muted-foreground">
+              Widgets add tools for playing Roblox and for individual games. Both apps have the same widget store, where each widget is reviewed and signed before it's listed and shows its permissions before it's installed.
+            </p>
+          </div>
+          <ul class="grid w-full gap-4 md:grid-cols-3">
+            {widgets.map(({ name, description, icon, windowsOnly }) => (
+              <li class="flex flex-col gap-3 rounded-xl bg-card p-6 ring-1 ring-border">
+                <img src={icon} alt="" width="36" height="36" loading="lazy" class="size-9 rounded-lg object-cover" />
+                <h3 class="font-medium">{name}</h3>
+                <p class="text-sm text-muted-foreground">{description}</p>
+                <p class="mt-auto text-xs text-muted-foreground">{windowsOnly ? "Windows only" : "Windows and macOS"}</p>
+              </li>
+            ))}
+          </ul>
+          <div class="flex flex-col items-center gap-4 text-center">
+            <p class="text-sm text-pretty text-muted-foreground">Widgets that list accounts or join games need Toolblox.</p>
+            <a href="/docs/" class={buttonVariants({ variant: "outline" })}>Widget documentation<ArrowRight /></a>
+          </div>
         </div>
       </section>
 
@@ -165,99 +275,75 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
       <section id="download" class="scroll-mt-14 border-t">
         <div class="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-24">
           <div class="mx-auto flex max-w-2xl flex-col gap-4 text-center">
-            <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Download Toolblox</h2>
+            <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Download</h2>
             <a href="/stats/" data-downloads hidden class="flex items-center justify-center gap-3 rounded-lg text-5xl font-semibold tracking-tight tabular-nums outline-none hover:underline hover:underline-offset-8 focus-visible:ring-3 focus-visible:ring-ring/50">
               <Download className="size-10" aria-hidden="true" /><span data-downloads-count></span><span data-downloads-label class="sr-only"></span>
             </a>
           </div>
-          <p class="hidden text-center text-sm text-muted-foreground other:block">Toolblox runs on Windows 10 and 11 and on Macs. Open this page on one of them to download it.</p>
-          <div data-download-cards class="mx-auto grid w-full max-w-md gap-4 other:max-w-none other:opacity-50 md:other:grid-cols-2">
-            <Card className="mac:hidden">
-              <CardHeader>
-                <Monitor className="mb-2 size-6" />
-                <CardTitle>Windows</CardTitle>
-                <CardDescription>For Windows 10 and 11<span data-release-version hidden></span></CardDescription>
-              </CardHeader>
-              <CardContent>
-                <a href="/docs/install/" data-install-tab="Windows" class="group block rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                  <ol class="flex max-h-16 list-decimal flex-col gap-1 overflow-hidden pl-5 text-sm text-muted-foreground mask-b-from-10%">
-                  <li>Open <strong class="font-medium text-foreground">Toolblox-Setup.exe</strong> once the download completes.</li>
-                  <li>If Windows shows “Windows protected your PC”, select <strong class="font-medium text-foreground">More info</strong>, then <strong class="font-medium text-foreground">Run anyway</strong>.</li>
-                  <li>Complete the setup. Toolblox updates automatically from then on.</li>
+          <p class="hidden text-center text-sm text-muted-foreground other:block">Both apps run on Windows 10 and 11 and on Macs. Open this page on one of them to download.</p>
+          <div data-download-cards class="grid gap-4 other:opacity-50 md:grid-cols-2">
+            {apps.map(({ id, name, logo, summary }) => (
+              <Card>
+                <CardHeader>
+                  <img src={logo} alt="" width="32" height="32" class="mb-2" />
+                  <CardTitle>{name}</CardTitle>
+                  <CardDescription>{summary}<span data-release-version={id} hidden></span></CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3 text-muted-foreground">
+                  {id === "sparrow" && <p data-pending hidden={!pending}>Downloads start with its first release.</p>}
+                  <ol class="flex list-decimal flex-col gap-1 pl-5 mac:hidden">
+                    <li>Open <strong class="font-medium text-foreground">{APP_FILES[id]}-Setup.exe</strong> once the download completes.</li>
+                    <li>If Windows shows “Windows protected your PC”, select <strong class="font-medium text-foreground">More info</strong>, then <strong class="font-medium text-foreground">Run anyway</strong>.</li>
+                    <li>Complete the setup. {name} updates automatically from then on.</li>
                   </ol>
-                  <span class="mt-1 inline-flex items-center gap-1 text-sm underline-offset-4 group-hover:underline">More download instructions<ArrowRight className="size-3.5" /></span>
-                </a>
-              </CardContent>
-              <CardFooter className="mt-auto">
-                <a href={installer} class={buttonVariants({ className: "w-full" })}><Download />Download for Windows</a>
-              </CardFooter>
-            </Card>
-            <Card className="windows:hidden">
-              <CardHeader>
-                <Laptop className="mb-2 size-6" />
-                <CardTitle>macOS</CardTitle>
-                <CardDescription>For Apple silicon and Intel Macs<span data-mac-release-version hidden></span></CardDescription>
-              </CardHeader>
-              <CardContent>
-                <a href="/docs/install/" data-install-tab="macOS" class="group block rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                  <ol class="flex max-h-16 list-decimal flex-col gap-1 overflow-hidden pl-5 text-sm text-muted-foreground mask-b-from-10%">
-                  <li>Open <strong class="font-medium text-foreground">Toolblox.dmg</strong> and drag Toolblox to Applications.</li>
-                  <li>If macOS says it can't verify the developer, select <strong class="font-medium text-foreground">Done</strong>, then <strong class="font-medium text-foreground">Open Anyway</strong> in System Settings → Privacy &amp; Security.</li>
-                  <li>Toolblox updates automatically from then on.</li>
+                  <ol class="hidden list-decimal flex-col gap-1 pl-5 mac:flex">
+                    <li>Open <strong class="font-medium text-foreground">{APP_FILES[id]}.dmg</strong> and drag {name} to Applications.</li>
+                    <li>If macOS says it can't verify the developer, select <strong class="font-medium text-foreground">Done</strong>, then <strong class="font-medium text-foreground">Open Anyway</strong> in System Settings → Privacy &amp; Security.</li>
+                    <li>{name} updates automatically from then on.</li>
                   </ol>
-                  <span class="mt-1 inline-flex items-center gap-1 text-sm underline-offset-4 group-hover:underline">More download instructions<ArrowRight className="size-3.5" /></span>
-                </a>
-              </CardContent>
-              <CardFooter className="mt-auto">
-                <a href={macInstaller} data-mac-download data-href={macInstaller} data-ready-class={buttonVariants({ className: "w-full" })} class={buttonVariants({ className: "w-full" })}><Download /><span data-mac-download-label>Download for macOS</span></a>
-              </CardFooter>
-            </Card>
+                </CardContent>
+                <CardFooter className="mt-auto">
+                  <DownloadLink app={id} available={available} variant={id === "sparrow" ? "default" : "outline"} class="w-full" />
+                </CardFooter>
+              </Card>
+            ))}
           </div>
           <p class="text-center text-sm text-pretty text-muted-foreground">
-            Download Toolblox only from this site or its official GitHub page.{" "}
-            <a href="/docs/install/" class="underline underline-offset-4">Install guide</a> ·{" "}
+            Download the apps only from this site or the official GitHub page.{" "}
+            <a href="/docs/install/" data-install class="underline underline-offset-4">Install guide</a> ·{" "}
             <a href="/docs/install/#verify-a-download" class="underline underline-offset-4">How to verify a download</a>
           </p>
         </div>
       </section>
   <script>
-      import { countDownloads, formatCount, RELEASES_URL, sum, type Release } from "../stats";
+      import { APP_FILES, countDownloads, formatCount, formatVersion, latestRelease, RELEASES_URL, sum, type App, type Release } from "../stats";
 
-      /* The install guide opens on the tab for the card's platform. Starlight keeps synced tabs in this key. */
-      for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-install-tab]")) {
-        link.addEventListener("click", () => {
-          try { localStorage.setItem("starlight-synced-tabs__os", link.dataset.installTab ?? ""); } catch {}
-        });
-      }
-      if (document.documentElement.dataset.os === "other") document.querySelector("[data-download-cards]")?.setAttribute("inert", "");
+      /* The install guide opens on the tab for the visitor's system. Starlight keeps synced tabs in this key. */
+      const { os } = document.documentElement.dataset;
+      document.querySelector("[data-install]")?.addEventListener("click", () => {
+        try { if (os !== "other") localStorage.setItem("starlight-synced-tabs__os", os === "mac" ? "macOS" : "Windows"); } catch {}
+      });
+      if (os === "other") document.querySelector("[data-download-cards]")?.setAttribute("inert", "");
       fetch(RELEASES_URL)
         .then((response) => (response.ok ? response.json() : Promise.reject()))
         .then((releases: Release[]) => {
-          const latest = releases.find((release) => !release.draft);
-          if (latest) {
-            const version = ` · Version ${latest.tag_name.replace(/^v/, "").replace("-", " ")}`;
-            for (const element of document.querySelectorAll<HTMLElement>("[data-release-version]")) {
-              element.textContent = version;
-              element.hidden = false;
-            }
-            if (latest.assets.some((asset) => asset.name === "Toolblox.dmg")) {
-              const link = document.querySelector<HTMLAnchorElement>("[data-mac-download]");
-              const label = document.querySelector<HTMLElement>("[data-mac-download-label]");
-              const macVersion = document.querySelector<HTMLElement>("[data-mac-release-version]");
-              if (link?.dataset.href && label) {
-                link.href = link.dataset.href;
-                link.className = link.dataset.readyClass ?? link.className;
-                label.textContent = "Download for macOS";
-              }
-              if (macVersion) {
-                macVersion.textContent = version;
-                macVersion.hidden = false;
-              }
-              const macHero = document.querySelector<HTMLAnchorElement>("[data-mac-hero]");
-              if (macHero && link?.dataset.href) macHero.href = link.dataset.href;
-            }
+          const latest = latestRelease(releases);
+          const files = new Set(latest?.assets.map(({ name }) => name));
+          for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-file]")) {
+            const text = link.querySelector("[data-text]");
+            if (!link.dataset.file || !files.has(link.dataset.file) || !text) continue;
+            link.href = `${link.href}/latest/download/${link.dataset.file}`;
+            text.textContent = link.dataset.label ?? "";
+            delete link.dataset.file;
           }
-          const total = sum(countDownloads(releases));
+          for (const note of document.querySelectorAll<HTMLElement>("[data-pending]")) note.hidden = !document.querySelector("[data-file]");
+          for (const element of document.querySelectorAll<HTMLElement>("[data-release-version]")) {
+            const file = APP_FILES[element.dataset.releaseVersion as App];
+            if (!latest || !files.has(os === "mac" ? `${file}.dmg` : `${file}-Setup.exe`)) continue;
+            element.textContent = ` · Version ${formatVersion(latest.tag_name)}`;
+            element.hidden = false;
+          }
+          const total = sum(countDownloads(releases, "sparrow")) + sum(countDownloads(releases, "toolblox"));
           const element = document.querySelector<HTMLElement>("[data-downloads]");
           const count = document.querySelector<HTMLElement>("[data-downloads-count]");
           const label = document.querySelector<HTMLElement>("[data-downloads-label]");
@@ -296,21 +382,40 @@ const titles = ["Toolblox, your new best friend.", "Sign in once. That's it.", "
   </script>
 
   <script>
-    /* The preview follows this page's color scheme while its own theme mode is System. */
-    const preview = document.querySelector<HTMLIFrameElement>("iframe[data-preview]");
-    const sendScheme = () => preview?.contentWindow?.postMessage({ type: "toolblox:scheme", dark: document.documentElement.classList.contains("dark") }, location.origin);
+    /* Each preview follows this page's color scheme while its own theme mode is System. */
+    const previews = [...document.querySelectorAll<HTMLIFrameElement>("iframe[data-preview]")];
+    const sendScheme = () => {
+      for (const { contentWindow } of previews) contentWindow?.postMessage({ type: "toolblox:scheme", dark: document.documentElement.classList.contains("dark") }, location.origin);
+    };
     window.addEventListener("message", (event) => {
-      if (event.source === preview?.contentWindow && event.origin === location.origin && event.data?.type === "toolblox:ready") sendScheme();
+      if (previews.some((preview) => event.source === preview.contentWindow) && event.origin === location.origin && event.data?.type === "toolblox:ready") sendScheme();
     });
     document.addEventListener("toolblox:scheme", sendScheme);
+
+    /* The Toolblox preview loads the first time it's selected. */
+    const switches = document.querySelectorAll<HTMLButtonElement>("[data-preview-switch]");
+    for (const button of switches) {
+      button.addEventListener("click", () => {
+        for (const other of switches) other.setAttribute("aria-pressed", String(other === button));
+        for (const preview of previews) {
+          preview.hidden = preview.dataset.preview !== button.dataset.previewSwitch;
+          if (!preview.hidden && preview.dataset.src) {
+            preview.src = preview.dataset.src;
+            delete preview.dataset.src;
+          }
+        }
+      });
+    }
 
     /* Narrow screens show the preview at 720 pixels wide, scaled down to fit. */
     const previewBox = document.querySelector<HTMLElement>("[data-preview-box]");
     const fitPreview = () => {
-      if (!preview || !previewBox) return;
+      if (!previewBox) return;
       const scale = Math.min(1, previewBox.clientWidth / 720);
-      preview.style.width = `${previewBox.clientWidth / scale}px`;
-      preview.style.transform = scale < 1 ? `scale(${scale})` : "";
+      for (const preview of previews) {
+        preview.style.width = `${previewBox.clientWidth / scale}px`;
+        preview.style.transform = scale < 1 ? `scale(${scale})` : "";
+      }
       previewBox.style.height = `${560 * scale}px`;
     };
     if (previewBox) new ResizeObserver(fitPreview).observe(previewBox);

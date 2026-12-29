@@ -179,7 +179,10 @@ pub fn app_supports(minimum: Option<&str>) -> bool {
 
 /// The error for a widget that needs a newer Toolblox.
 pub fn needs_newer_app(name: &str, minimum: &str) -> String {
-    format!("{name} needs Toolblox {minimum} or later. Can you update Toolblox first?")
+    format!(
+        "{name} needs {app} {minimum} or later. Can you update {app} first?",
+        app = crate::edition::NAME
+    )
 }
 
 /// A widget installed on this device.

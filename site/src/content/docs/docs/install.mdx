@@ -1,37 +1,50 @@
 ---
-title: Install Toolblox
-description: How to download and install Toolblox on Windows and macOS, what the security prompts mean, and how to check that a download is genuine.
+title: Install Toolblox or Toolblox Sparrow
+description: How to choose, download, and install Toolblox Sparrow or Toolblox on Windows and macOS, what the security prompts mean, and how to check that a download is genuine.
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Toolblox runs on Windows 10 and 11, and on Apple silicon and Intel Macs. Roblox needs to be
-installed too. Download Toolblox only from [toolblox.dev](https://toolblox.dev/#download) or the
+There are two apps. Both are free, and both run several Roblox clients at once and add widgets.
+
+| | Toolblox Sparrow | Toolblox |
+| --- | --- | --- |
+| For | Running several Roblox clients, and widgets | The same, for players who also want to manage accounts |
+| Account manager and sign-in | None | Included |
+| Logo | Blue toolbox | Yellow toolbox |
+| Windows file | `Toolblox-Sparrow-Setup.exe` | `Toolblox-Setup.exe` |
+| macOS file | `Toolblox-Sparrow.dmg` | `Toolblox.dmg` |
+
+They run on Windows 10 and 11, and on Apple silicon and Intel Macs. Roblox needs to be installed
+too. Download them only from [toolblox.dev](https://toolblox.dev/#download) or the
 [official GitHub releases page](https://github.com/BakedAleska/Toolblox/releases).
+
+The steps are the same for both. They use the Toolblox Sparrow file names.
 
 <Tabs syncKey="os">
 <TabItem label="Windows">
 
 <Steps>
 
-1. Download **Toolblox-Setup.exe** from [toolblox.dev](https://toolblox.dev/#download).
+1. Download **Toolblox-Sparrow-Setup.exe**, or **Toolblox-Setup.exe** for Toolblox, from
+   [toolblox.dev](https://toolblox.dev/#download).
 
    If your browser says the file isn't commonly downloaded, open the download's menu and choose
    **Keep**. Browsers say this about new apps that few people have downloaded yet.
 
-2. Open **Toolblox-Setup.exe**.
+2. Open the downloaded file.
 
 3. If Windows shows **Windows protected your PC**, select **More info**, then **Run anyway**.
 
-   Windows shows this for apps from publishers it doesn't recognize yet. Toolblox doesn't have a
-   paid code-signing certificate, so this appears even for the genuine installer. Only continue
-   for a file you downloaded from toolblox.dev or the GitHub releases page.
+   Windows shows this for apps from publishers it doesn't recognize yet. Neither app has a paid
+   code-signing certificate, so this appears even for the genuine installer. Only continue for a
+   file you downloaded from toolblox.dev or the GitHub releases page.
 
 4. Finish the setup. It installs for your Windows user only, so it doesn't ask for administrator
    access.
 
-5. Open Toolblox. It checks for updates before it opens, then installs new versions
-   automatically from then on.
+5. Open the app from the Start menu, where it's named **Toolblox Sparrow** or **Toolblox**. It
+   checks for updates before it opens, and installs new versions automatically from then on.
 
 </Steps>
 
@@ -40,27 +53,36 @@ installed too. Download Toolblox only from [toolblox.dev](https://toolblox.dev/#
 
 <Steps>
 
-1. Download **Toolblox.dmg** from [toolblox.dev](https://toolblox.dev/#download).
+1. Download **Toolblox-Sparrow.dmg**, or **Toolblox.dmg** for Toolblox, from
+   [toolblox.dev](https://toolblox.dev/#download).
 
-2. Open **Toolblox.dmg** and drag **Toolblox** into **Applications**.
+2. Open the downloaded file and drag the app into **Applications**.
 
-3. Open Toolblox from Applications. If macOS says it can't verify the developer, select
-   **Done**.
+3. Open the app from Applications. If macOS says it can't verify the developer, select **Done**.
 
 4. Open **System Settings** → **Privacy & Security**, scroll to **Security**, and select
-   **Open Anyway** next to the message about Toolblox. Confirm with your password.
+   **Open Anyway** next to the message about the app. Confirm with your password.
 
-   macOS shows this for apps that Apple hasn't notarized. Toolblox doesn't have a paid Apple
-   Developer ID, so this appears even for the genuine app. Only continue for a file you
-   downloaded from toolblox.dev or the GitHub releases page.
+   macOS shows this for apps that Apple hasn't notarized. Neither app has a paid Apple Developer
+   ID, so this appears even for the genuine app. Only continue for a file you downloaded from
+   toolblox.dev or the GitHub releases page.
 
-5. Toolblox checks for updates before it opens, then installs new versions automatically from
-   then on.
+5. The app checks for updates before it opens, and installs new versions automatically from then on.
 
 </Steps>
 
 </TabItem>
 </Tabs>
+
+## Installing both
+
+Toolblox Sparrow and Toolblox can be installed and open at the same time. Each has its own settings,
+widgets, updates, and launch-at-login entry, and neither reads the other's data. Installing,
+updating, or uninstalling one doesn't change the other. A widget used in both is installed once in
+each.
+
+The name in the window's title, the sidebar, the tray, and the Start menu tells them apart, as does
+the color of the logo: blue for Toolblox Sparrow, and yellow for Toolblox.
 
 ## Verify a download
 
@@ -73,8 +95,10 @@ the exact file the release built.
 Open PowerShell in your Downloads folder and run:
 
 ```powershell
-Get-FileHash .\Toolblox-Setup.exe
+Get-FileHash .\Toolblox-Sparrow-Setup.exe
 ```
+
+For Toolblox, use `Toolblox-Setup.exe`.
 
 </TabItem>
 <TabItem label="macOS">
@@ -82,8 +106,10 @@ Get-FileHash .\Toolblox-Setup.exe
 Open Terminal in your Downloads folder and run:
 
 ```sh
-shasum -a 256 Toolblox.dmg
+shasum -a 256 Toolblox-Sparrow.dmg
 ```
+
+For Toolblox, use `Toolblox.dmg`.
 
 </TabItem>
 </Tabs>
@@ -94,11 +120,14 @@ file and download it again from toolblox.dev.
 
 ## After installing
 
-Select **Add** on the Accounts page to sign in to an account. The sign-in opens Roblox's own
-page, so Toolblox never sees your password.
+- **Toolblox Sparrow:** multi Roblox is already on. Select **Open Roblox** on the Home page for each
+  client you want, and keep Sparrow open or running in the background. On Windows, you can also
+  start clients from the Roblox website, signed in to a different account in each browser profile.
+- **Toolblox:** select **Add** on the Accounts page to sign in to an account. The sign-in opens
+  Roblox's own page, so Toolblox never sees your password.
 
-<Aside type="tip" title="If Toolblox doesn't open">
-Toolblox needs to reach GitHub when it starts, to make sure it's up to date. If the update check
+<Aside type="tip" title="If the app doesn't open">
+Both apps need to reach GitHub when they start, to make sure they're up to date. If the update check
 fails, check the internet connection and select **Retry**.
 </Aside>
 
@@ -108,11 +137,17 @@ Open an [issue on GitHub](https://github.com/BakedAleska/Toolblox/issues).
 
 ## Uninstall
 
-- **Windows:** open **Settings** → **Apps** → **Installed apps**, find Toolblox, and select
-  **Uninstall**. Your accounts and settings stay in `%LOCALAPPDATA%\Toolblox` until you delete
-  that folder.
-- **macOS:** drag Toolblox from Applications to the Trash. Your accounts and settings stay in
-  `~/Library/Application Support/Toolblox` until you delete that folder.
+- **Windows:** open **Settings** → **Apps** → **Installed apps**, find the app by its full name, and
+  select **Uninstall**.
+- **macOS:** drag the app from Applications to the Trash.
 
-Saved sessions stay in Windows Credential Manager or the macOS Keychain under **Toolblox**.
-Remove each account in Toolblox before uninstalling to delete them too.
+Uninstalling keeps the app's data until you delete its folder:
+
+| App | Windows | macOS |
+| --- | --- | --- |
+| Toolblox Sparrow | `%LOCALAPPDATA%\Toolblox Sparrow` | `~/Library/Application Support/Toolblox Sparrow` |
+| Toolblox | `%LOCALAPPDATA%\Toolblox` | `~/Library/Application Support/Toolblox` |
+
+Toolblox also keeps saved sessions in Windows Credential Manager or the macOS Keychain under
+**Toolblox**. Remove each account in Toolblox before uninstalling to delete them too. Toolblox
+Sparrow has no sessions to remove.

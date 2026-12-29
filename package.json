@@ -10,8 +10,12 @@
     "test": "vitest run",
     "preview": "vite preview",
     "tauri": "tauri",
-    "canary": "node scripts/canary.mjs",
-    "demo": "tauri dev --config src-tauri/tauri.demo.conf.json",
+    "app": "tauri dev --config src-tauri/tauri.canary.conf.json",
+    "app:sparrow": "tauri dev --config src-tauri/tauri.sparrow.conf.json",
+    "canary": "node scripts/install.mjs canary",
+    "sparrow": "node scripts/install.mjs sparrow",
+    "logos": "node scripts/logos.mjs",
+    "demo": "tauri dev --config src-tauri/tauri.canary.conf.json --config src-tauri/tauri.demo.conf.json",
     "preview:installer": "tauri build --debug --bundles nsis --config src-tauri/tauri.preview.conf.json"
   },
   "dependencies": {

@@ -138,6 +138,50 @@ pub fn apply_pending_activation(
     Ok(())
 }
 
+/// Turns launch at login on or off for this edition.
+///
+/// The autostart plugin saves the program's path without quotes. Windows can read a path with a
+/// space as its first part, such as `...\Toolblox` for `...\Toolblox Sparrow\toolblox-sparrow.exe`,
+/// so the entry is saved again with quotes.
+pub fn set_autostart(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+
+    let autostart = app.autolaunch();
+    if !enabled {
+        return autostart.disable().map_err(|error| error.to_string());
+    }
+    autostart.enable().map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    quote_autostart_path(&app.package_info().name).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Saves the running program's quoted path as the `name` entry of the user's `Run` key.
+#[cfg(windows)]
+fn quote_autostart_path(name: &str) -> std::io::Result<()> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
+
+    let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    let name = wide(name);
+    let command = wide(&format!("\"{}\"", std::env::current_exe()?.display()));
+    // SAFETY: the strings are NUL-terminated and outlive the call, and the size is in bytes.
+    let status = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            REG_SZ,
+            command.as_ptr().cast(),
+            size_of_val(command.as_slice()) as u32,
+        )
+    };
+    match status {
+        0 => Ok(()),
+        status => Err(std::io::Error::from_raw_os_error(status as i32)),
+    }
+}
+
 /// Adds the tray icon with Open and Quit items. Does nothing when the icon already exists.
 pub fn install_tray(
     app: &tauri::AppHandle,
@@ -148,15 +192,21 @@ pub fn install_tray(
         return Ok(());
     }
 
-    let open = MenuItem::with_id(app, TRAY_OPEN_ID, "Open Toolblox", true, None::<&str>)
-        .map_err(|_| LifecycleError::Tray)?;
+    let open = MenuItem::with_id(
+        app,
+        TRAY_OPEN_ID,
+        concat!("Open ", app_name!()),
+        true,
+        None::<&str>,
+    )
+    .map_err(|_| LifecycleError::Tray)?;
     let quit = MenuItem::with_id(app, TRAY_QUIT_ID, "Quit", true, None::<&str>)
         .map_err(|_| LifecycleError::Tray)?;
     let menu = Menu::with_items(app, &[&open, &quit]).map_err(|_| LifecycleError::Tray)?;
 
     let quit_state = state.clone();
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Toolblox")
+        .tooltip(crate::edition::NAME)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id.as_ref() {
@@ -197,10 +247,20 @@ impl fmt::Display for LifecycleError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Tray => "The tray icon couldn't open. Would turning off background mode help?",
-            Self::Hide => "Toolblox couldn't hide its window. Would closing it again help?",
-            Self::Restore => "Toolblox couldn't restore its window. Would reopening it help?",
+            Self::Hide => concat!(
+                app_name!(),
+                " couldn't hide its window. Would closing it again help?"
+            ),
+            Self::Restore => concat!(
+                app_name!(),
+                " couldn't restore its window. Would reopening it help?"
+            ),
             Self::MissingMainWindow => {
-                "The Toolblox window isn't ready yet. Would waiting for startup help?"
+                concat!(
+                    "The ",
+                    app_name!(),
+                    " window isn't ready yet. Would waiting for startup help?"
+                )
             }
         })
     }

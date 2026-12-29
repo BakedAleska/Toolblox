@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, ExternalLink, LayoutDashboard, Minimize2, Monitor, Moon, PictureInPicture2, Proportions, Puzzle, Settings as SettingsIcon, ShieldAlert, Sun, Users } from "lucide-react";
+import { AppWindow, ArrowLeft, ExternalLink, House, LayoutDashboard, Minimize2, Monitor, Moon, PictureInPicture2, Proportions, Puzzle, Settings as SettingsIcon, ShieldAlert, Sun, Users } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./index.css";
 import { Button } from "@/components/ui/button";
@@ -6,12 +6,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster, parseToast, useToasts, type ToastAction, type ToastKind } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { bridge, copyFailureReport, isDemo } from "@/bridge";
+import { edition, hasAccounts, homeTitle } from "@/edition";
 import { ErrorBoundary, PageError } from "@/ErrorBoundary";
 import { pageOf, useCustomTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_COLLAPSED, accountName, accountsForGame, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, settingsLoaded, settingsSaveEnded, shownSettings, stepSidebarWidth, type SettingsSync } from "@/logic";
 import { Accounts } from "@/screens/Accounts";
 import { Dashboard } from "@/screens/Dashboard";
+import { Home } from "@/screens/Home";
 import { MiniWindow } from "@/screens/Mini";
 import { ChangelogScreen, showChangelogAfterUpdate } from "@/screens/Changelog";
 import { GroupEditor } from "@/screens/Groups";
@@ -25,8 +27,8 @@ import { WidgetBoundary, WidgetPageContext, WidgetSlot, syncWidgetHost, syncWidg
 import type { AppRoute, AppState, Settings, StartupStatus, ThemeMode, WidgetSummary } from "@/types";
 
 const coreRoutes = [
-  { route: "/" as const, label: "Dashboard", icon: LayoutDashboard },
-  { route: "/accounts" as const, label: "Accounts", icon: Users },
+  { route: "/" as const, label: homeTitle, icon: hasAccounts ? LayoutDashboard : House },
+  ...hasAccounts ? [{ route: "/accounts" as const, label: "Accounts", icon: Users }] : [],
   { route: "/widgets" as const, label: "Widgets", icon: Puzzle },
   { route: "/settings" as const, label: "Settings", icon: SettingsIcon },
 ];
@@ -166,7 +168,7 @@ function App() {
       settingsSync.current = settingsLoaded(settingsSync.current, next.settings, ended);
       setState({ ...next, settings: shownSettings(settingsSync.current) });
     }
-    catch (error) { setLoadError(`Toolblox failed to load. Does restarting it help? (${String(error)})`); }
+    catch (error) { setLoadError(`${edition.name} failed to load. Does restarting it help? (${String(error)})`); }
   };
 
   useEffect(() => {
@@ -180,7 +182,7 @@ function App() {
         await load();
         if (!cancelled && await bridge.takeUpdated().catch(() => false)) { showChangelogAfterUpdate(); navigate("/settings/changelog"); }
       } catch (error) {
-        if (!cancelled) setStartup({ phase: "failed", message: `The updater failed to start. Does reopening Toolblox help? (${String(error)})` });
+        if (!cancelled) setStartup({ phase: "failed", message: `The updater failed to start. Does reopening ${edition.name} help? (${String(error)})` });
       }
     };
     void poll();
@@ -238,7 +240,7 @@ function App() {
   }, [pageKey]);
   if (!startup || startup.phase !== "ready") return <UpdaterGate status={startup} />;
   if (!state) return <main className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground" aria-live="polite">
-    {loadError ? <><p className="max-w-sm text-destructive">{loadError}</p><Button variant="outline" onClick={() => void load()}>Retry</Button></> : <LoadingSkeleton label="Loading Toolblox" />}
+    {loadError ? <><p className="max-w-sm text-destructive">{loadError}</p><Button variant="outline" onClick={() => void load()}>Retry</Button></> : <LoadingSkeleton label={`Loading ${edition.name}`} />}
   </main>;
 
   const done = (message: string) => { if (!state.settings.reduceToasts) notify(message); };
@@ -290,6 +292,7 @@ function App() {
   /** An account's one-time destination: its own, or the default one when it has no saved place. */
   const nextJoinFor = (id: number) => nextJoin[id] ?? (state.accounts.find((account) => account.id === id)?.placeId ? undefined : nextJoin.default);
   const join = (accountIds: number[], placeId?: string) => {
+    if (!hasAccounts) return;
     if (placeId) { void launch(accountIds, placeId); return; }
     if (state.settings.askDestination && !miniRef.current && accountIds.length) { searchDestinationToJoin(accountIds); navigate("/accounts/places"); return; }
     const needsPlace = !state.settings.placeId && accountIds.some((id) => !nextJoinFor(id) && !state.accounts.find((account) => account.id === id)?.placeId);
@@ -314,6 +317,7 @@ function App() {
     })();
   };
   const signIn = async (accountId: number) => {
+    if (!hasAccounts) return;
     try { const account = await bridge.beginRobloxLogin(accountId); done(`Signed in again as ${accountName(account)}.`); await load(); }
     catch (error) { notify(failure(`Sign-in didn't complete. Was the sign-in window closed?`, error)); }
   };
@@ -328,18 +332,18 @@ function App() {
   };
   const props: ScreenProps = { state, refresh: load, navigate, notify, done, confirm: (request) => { setConfirm(request); setConfirmOpen(true); }, join, joining, joinProgress, cancelJoin, nextJoin, setNextJoin, signIn, patchSettings, openMini: () => setMiniMode(true) };
   host.current = [state, { navigate, notify, refresh: load, join }];
-  if (mini) return <TooltipProvider delay={400}><MiniWindow state={state} join={join} joining={joining} cancelJoin={cancelJoin} signIn={signIn} notify={notify} exit={() => setMiniMode(false)} /></TooltipProvider>;
+  if (hasAccounts && mini) return <TooltipProvider delay={400}><MiniWindow state={state} join={join} joining={joining} cancelJoin={cancelJoin} signIn={signIn} notify={notify} exit={() => setMiniMode(false)} /></TooltipProvider>;
 
   const replaced = (name: CoreScreen) => {
     const entry = registry.screens.get(name);
     return entry && <WidgetBoundary widgetId={entry.widgetId}><entry.value /></WidgetBoundary>;
   };
   let screen: ReactNode;
-  if (route === "/") screen = replaced("dashboard") || <Dashboard {...props} />;
-  else if (route === "/accounts") screen = replaced("accounts") || <Accounts {...props} />;
-  else if (route === "/accounts/places") screen = <PlaceSearch {...props} kind="games" />;
-  else if (route === "/accounts/players") screen = <PlaceSearch {...props} kind="players" />;
-  else if (route === "/accounts/group") screen = <GroupEditor {...props} />;
+  if (route === "/") screen = replaced("dashboard") || (hasAccounts ? <Dashboard {...props} /> : <Home {...props} />);
+  else if (hasAccounts && route === "/accounts") screen = replaced("accounts") || <Accounts {...props} />;
+  else if (hasAccounts && route === "/accounts/places") screen = <PlaceSearch {...props} kind="games" />;
+  else if (hasAccounts && route === "/accounts/players") screen = <PlaceSearch {...props} kind="players" />;
+  else if (hasAccounts && route === "/accounts/group") screen = <GroupEditor {...props} />;
   else if (route === "/widgets") screen = replaced("widgets") || <Widgets {...props} />;
   else if (route === "/settings") screen = <SettingsScreen {...props} themes={themes} />;
   else if (route === "/settings/css") screen = <CustomCssScreen {...props} themes={themes} />;
@@ -386,10 +390,10 @@ function UpdaterGate({ status }: { status?: StartupStatus }) {
   const [retrying, setRetrying] = useState(false);
   const failed = status?.phase === "failed";
   return <main className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center" aria-live={failed ? "assertive" : "polite"}>
-    <img src={`${import.meta.env.BASE_URL}assets/logo.svg`} alt="" width="56" height="56" />
+    <img src={edition.logo} alt="" width="56" height="56" />
     <div className="max-w-sm space-y-1">
-      <h1 className="text-base font-semibold">{failed ? "Update verification failed" : status?.phase === "installing" ? `Installing Toolblox ${status.version}` : "Checking for updates"}</h1>
-      <p className="text-sm text-muted-foreground">{failed ? status.message : "Toolblox opens only after the latest verified release is installed."}</p>
+      <h1 className="text-base font-semibold">{failed ? "Update verification failed" : status?.phase === "installing" ? `Installing ${edition.name} ${status.version}` : "Checking for updates"}</h1>
+      <p className="text-sm text-muted-foreground">{failed ? status.message : `${edition.name} opens only after the latest verified release is installed.`}</p>
     </div>
     {failed ? <div className="flex gap-2">
       <Button variant="outline" onClick={() => void bridge.quitStartup()}>Quit</Button>
@@ -414,7 +418,7 @@ function HeaderTools({ themeMode, patchSettings, openMini, icons, extra }: Pick<
     {icons}
     <IconButton label={`Theme: ${theme.label}`} className="text-muted-foreground" onClick={() => void patchSettings("themeMode", nextTheme.mode)}>{theme.icon}</IconButton>
     {!isDemo() && <IconButton label="Resize to default aspect ratio" className="text-muted-foreground" onClick={() => void bridge.snapWindow()}><Proportions /></IconButton>}
-    {!isDemo() && <IconButton label="Open mini mode" className="text-muted-foreground" onClick={openMini}><Minimize2 /></IconButton>}
+    {hasAccounts && !isDemo() && <IconButton label="Open mini mode" className="text-muted-foreground" onClick={openMini}><Minimize2 /></IconButton>}
   </div>;
 }
 
@@ -482,8 +486,8 @@ function Sidebar({ route, ...props }: ScreenProps & { route: AppRoute }) {
   return <aside data-slot="sidebar" style={{ width }} className={cn("relative flex shrink-0 flex-col gap-1 bg-sidebar p-2", !dragging && "transition-[width] duration-150", right ? "border-l border-sidebar-border" : "border-r border-sidebar-border")} aria-label="Main navigation">
     <Tooltip>
       <TooltipTrigger render={<button className="group/logo mb-2 flex h-10 items-center gap-2 overflow-hidden rounded-lg px-1.5 outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => void bridge.openExternal("https://toolblox.dev")} aria-label="Toolblox website" />}>
-        <img src={`${import.meta.env.BASE_URL}assets/logo.svg`} alt="" width="24" height="24" className="shrink-0 transition-transform duration-500 ease-spring group-hover/logo:rotate-[-12deg] group-hover/logo:scale-110" />
-        {!collapsed && <span className="animate-in truncate font-semibold tracking-tight duration-300 ease-enter fade-in-0 slide-in-from-left-2">Toolblox</span>}
+        <img src={edition.logo} alt="" width="24" height="24" className="shrink-0 transition-transform duration-500 ease-spring group-hover/logo:rotate-[-12deg] group-hover/logo:scale-110" />
+        {!collapsed && <span className="animate-in truncate font-semibold tracking-tight duration-300 ease-enter fade-in-0 slide-in-from-left-2">{edition.name}</span>}
       </TooltipTrigger>
       <TooltipContent side={right ? "left" : "right"}>Website</TooltipContent>
     </Tooltip>
@@ -544,7 +548,7 @@ function WidgetHost({ widget, state, navigate, notify }: ScreenProps & { widget:
 }
 
 function NotFound({ navigate }: { navigate: (route: AppRoute) => void }) {
-  return <EmptyState icon={<ExternalLink />} title="Page unavailable" action={<Button onClick={() => navigate("/")}>Go to Dashboard</Button>} />;
+  return <EmptyState icon={<ExternalLink />} title="Page unavailable" action={<Button onClick={() => navigate("/")}>Go to {homeTitle}</Button>} />;
 }
 
 function ConfirmDialog({ request, open, close, notify }: { request: ConfirmRequest; open: boolean; close: () => void; notify: (message: string) => void }) {
@@ -590,7 +594,7 @@ export function PopoutApp({ widgetId }: { widgetId: string }) {
       navigate: () => undefined,
       notify,
       refresh: load,
-      join: (accountIds) => void bridge.joinAccounts(accountIds).then(load).catch((error) => notify(failure("Join failed. Is Roblox installed and the account signed in?", error))),
+      join: (accountIds) => void (hasAccounts && bridge.joinAccounts(accountIds).then(load).catch((error) => notify(failure("Join failed. Is Roblox installed and the account signed in?", error)))),
     });
   });
   if (!state || !widget) return <main className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground" aria-live="polite">

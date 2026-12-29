@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Toolblox Sparrow",
+  "identifier": "com.bakedaleska.toolblox.sparrow",
+  "mainBinaryName": "toolblox-sparrow",
+  "build": {
+    "features": [
+      "sparrow"
+    ],
+    "beforeDevCommand": "npm run dev -- --mode sparrow",
+    "beforeBuildCommand": "npm run build -- --mode sparrow"
+  },
+  "bundle": {
+    "icon": [
+      "icons/sparrow/32x32.png",
+      "icons/sparrow/128x128.png",
+      "icons/sparrow/128x128@2x.png",
+      "icons/sparrow/icon.icns",
+      "icons/sparrow/icon.ico"
+    ]
+  }
+}

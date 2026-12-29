@@ -1,0 +1,36 @@
+---
+import { buttonVariants } from "@/components/ui/button";
+import { Download } from "lucide-react";
+import { APP_FILES, type App } from "../stats";
+
+/**
+ * An app's download button for the visitor's operating system. A file that isn't in `available`
+ * links to the releases page instead, until the page's script finds it in the latest release.
+ */
+interface Props {
+  app: App;
+  /** File names in the latest release when the site was built. */
+  available: string[];
+  size?: "default" | "lg";
+  variant?: "default" | "outline";
+  class?: string;
+}
+
+const { app, available, size, variant, class: className } = Astro.props;
+const releases = "https://github.com/BakedAleska/Toolblox/releases";
+const platforms = [
+  { file: `${APP_FILES[app]}-Setup.exe`, label: "Download for Windows", shown: "contents mac:hidden" },
+  { file: `${APP_FILES[app]}.dmg`, label: "Download for macOS", shown: "hidden mac:contents" },
+].map((platform) => ({ ...platform, ready: app === "toolblox" || available.includes(platform.file) }));
+---
+
+{platforms.map(({ file, label, shown, ready }) => (
+  <span class={shown}>
+    <a
+      href={ready ? `${releases}/latest/download/${file}` : releases}
+      data-file={ready ? undefined : file}
+      data-label={label}
+      class={buttonVariants({ size, variant, className })}
+    ><Download aria-hidden="true" /><span data-text>{ready ? label : "Sparrow releases on GitHub"}</span><span class="sr-only"> ({app === "sparrow" ? "Toolblox Sparrow" : "Toolblox"})</span></a>
+  </span>
+))}

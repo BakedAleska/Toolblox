@@ -68,13 +68,13 @@ impl fmt::Display for LoginError {
             Self::AlreadyOpen => "The Roblox sign-in window is already open. Can you continue in that window?",
             Self::Window => "The Roblox sign-in window couldn't open. Would trying again help?",
             Self::CookieRead => "The Roblox session couldn't be read. Would signing in again help?",
-            Self::Network => "Toolblox couldn't reach Roblox. Is the connection working?",
+            Self::Network => concat!(app_name!(), " couldn't reach Roblox. Is the connection working?"),
             Self::InvalidSession => "Roblox didn't accept the session. Would signing in again help?",
             Self::CredentialStore => {
                 "The Roblox session couldn't be stored securely. Is the credential store available?"
             }
             Self::Cleanup => {
-                "The temporary Roblox browsing data couldn't be cleared. Would restarting Toolblox help?"
+                concat!("The temporary Roblox browsing data couldn't be cleared. Would restarting ", app_name!(), " help?")
             }
             Self::WrongAccount => {
                 "The signed-in Roblox account doesn't match. Can you sign in with the selected account?"

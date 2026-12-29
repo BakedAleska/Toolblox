@@ -15,6 +15,19 @@ goes back through the typed `bridge` in
 run in this same JavaScript context, so the screens, components, and theme described here are the
 environment a widget lives in.
 
+This page describes Toolblox. In Toolblox Sparrow, which has no account manager:
+
+- the first page is `Home` instead of the Dashboard;
+- there's no Accounts page, place search, group editor, mini mode, or Accounts tab in Settings;
+- the logo and the name in the sidebar, the update screen, and messages are Sparrow's, as Canary's
+  are in Canary.
+
+Both come from one interface. `edition` in
+[`src/edition.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/edition.ts) holds the running
+app's `id`, `name`, and `logo`, and `hasAccounts` says whether it has the account manager. Screens
+behind `hasAccounts` are left out of Sparrow's bundle. See
+[Editions](/docs/start/architecture/#editions).
+
 <FileTree>
 - index.html — the `#root` element and the module entry
 - vite.config.ts — dev server on port 1420, `@` alias to `/src`
@@ -24,6 +37,7 @@ environment a widget lives in.
   - main.tsx — global error logging and the React root
   - App.tsx — startup gate, shell, sidebar, routing, dialogs, toast
   - shared.tsx — layout and row components shared by every screen
+  - edition.ts — which app this build is
   - logic.ts — pure helpers: sorting, place ID parsing, sidebar widths
   - types.ts — `AppState`, `Settings`, `Account`, `WidgetSummary`, routes
   - bridge.ts — Tauri commands, plus the demo implementation
@@ -32,6 +46,7 @@ environment a widget lives in.
   - components/ui/ — shadcn/ui components on Base UI
   - screens/
     - Dashboard.tsx
+    - Home.tsx — Sparrow's first page
     - Accounts.tsx
     - Widgets.tsx
     - Settings.tsx
@@ -302,8 +317,8 @@ a `hashchange` listener keeps the two in sync when the hash changes another way.
 
 | Route | Renders | Replaceable by a widget |
 | --- | --- | --- |
-| `/` | `Dashboard` | Yes, as `"dashboard"` |
-| `/accounts` | `Accounts` | Yes, as `"accounts"` |
+| `/` | `Dashboard`, or `Home` in Sparrow | Yes, as `"dashboard"` |
+| `/accounts` | `Accounts`. Not available in Sparrow. | Yes, as `"accounts"` |
 | `/widgets` | `Widgets` | Yes, as `"widgets"` |
 | `/settings` | `SettingsScreen` | No |
 | `/widgets/<id>` | `WidgetHost` for that widget | Not applicable |
@@ -362,8 +377,9 @@ Widget settings are kept apart from the Toolblox Settings page. See
 
 The `Sidebar` component in `App.tsx` is an `<aside aria-label="Main navigation">` containing:
 
-- The logo and, when not collapsed, the word "Toolblox".
+- The edition's logo and, when not collapsed, its name.
 - A `<nav>` with the four core routes (Dashboard, Accounts, Widgets, Settings) using Lucide icons.
+  Sparrow has three: Home, Widgets, and Settings.
 - When any widget is installed, a "Widgets" heading (a divider when collapsed) followed by one item
   per installed widget, using the `Puzzle` icon and routing to `/widgets/<id>`. Disabled widgets
   appear as disabled buttons.
@@ -450,6 +466,18 @@ uses `state`, `navigate`, and `join`. It makes no bridge calls of its own.
 
 `relativeTime` in `logic.ts` produces "Never played", "Last played just now", or "Last played
 `n`m/h/d ago", accepting timestamps in seconds or milliseconds.
+
+### Home
+
+[`src/screens/Home.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Home.tsx) is the
+first page in Sparrow, at the same route as the Dashboard.
+
+| Section | Content |
+| --- | --- |
+| Multi Roblox `Panel` | A `Switch` for `multiInstance`, the number of open clients from `bridge.robloxClientCount` (counted every 5 seconds while the window is visible), **Close all clients**, and **Open Roblox**, which calls `bridge.openRobloxClient`. A note explains how to use several accounts on the platform. |
+| `dashboard.stats` slot | Widget stat tiles, in the same grid as on the Dashboard. |
+| Widgets | A button for each installed widget, and **Browse widgets**. |
+| `dashboard.sections` slot and iframe tiles | The same as on the Dashboard. |
 
 ### Accounts
 
@@ -539,7 +567,7 @@ slots and can't be replaced.
 | General | Startup and window | Launch at startup (`openOnLaunch`), Run in background (`runInBackground`), Always on top (`alwaysOnTop`) |
 | General | Roblox | Close all clients (`bridge.closeAllClients`) |
 | Accounts | List | Sort order, Show avatars, Compact list |
-| Accounts | Joining | Ask destination on each join (`askDestination`), Minimize on join, Multiple instances (`multiInstance`) |
+| Accounts | Joining | Ask destination on each join (`askDestination`), Minimize on join, Multiple instances (`multiInstance`). In Sparrow, which has no Accounts tab, this switch is named Multi Roblox and is in the Roblox group of the General tab. |
 | Accounts | Disconnects | Auto-rejoin, Disconnect notifications (`notifyOnDrop`) |
 | Themes | Theme | Mode (`system`/`light`/`dark`) as a `ChoiceRow` |
 | Themes | Colors | A color picker for each token, showing its current value including any the custom CSS sets. Picking a color writes the token to a `:root:not(.dark)` or `:root.dark` block in the custom CSS, for the mode the app is showing |

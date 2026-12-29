@@ -24,7 +24,11 @@ pub fn roblox_pids() -> Result<HashSet<u32>, String> {
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|_| {
-                "Toolblox couldn't inspect running Roblox processes. Can you try again?".to_string()
+                concat!(
+                    app_name!(),
+                    " couldn't inspect running Roblox processes. Can you try again?"
+                )
+                .to_string()
             })?;
         Ok(parse_tasklist(&String::from_utf8_lossy(&output.stdout)))
     }
@@ -34,7 +38,11 @@ pub fn roblox_pids() -> Result<HashSet<u32>, String> {
             .args(["-x", "RobloxPlayer"])
             .output()
             .map_err(|_| {
-                "Toolblox couldn't inspect running Roblox processes. Can you try again?".to_string()
+                concat!(
+                    app_name!(),
+                    " couldn't inspect running Roblox processes. Can you try again?"
+                )
+                .to_string()
             })?;
         Ok(String::from_utf8_lossy(&output.stdout)
             .lines()
@@ -45,6 +53,32 @@ pub fn roblox_pids() -> Result<HashSet<u32>, String> {
     {
         Ok(HashSet::new())
     }
+}
+
+/// Drops within this time of closing every client are treated as intended.
+#[cfg(not(feature = "sparrow"))]
+const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The file whose modified time is when an edition last closed every client. It's in the user's
+/// temporary folder, so every edition sees it.
+fn closed_all_marker() -> std::path::PathBuf {
+    std::env::temp_dir().join("toolblox-clients-closed")
+}
+
+/// Records that every client was closed on purpose, so the drops that follow don't rejoin or
+/// notify in any edition.
+pub fn note_closed_all() {
+    if let Err(error) = std::fs::write(closed_all_marker(), "closed") {
+        log::warn!("Closing every client couldn't be recorded: {error}");
+    }
+}
+
+/// Whether an edition closed every client within [`CLOSE_GRACE`].
+#[cfg(not(feature = "sparrow"))]
+pub fn closed_all_recently() -> bool {
+    std::fs::metadata(closed_all_marker())
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|closed| closed.elapsed().is_ok_and(|elapsed| elapsed < CLOSE_GRACE))
 }
 
 /// How long clients get to close normally before they're force-closed.
@@ -71,7 +105,11 @@ pub fn close_all() -> Result<usize, String> {
     if forced || roblox_pids()?.is_empty() {
         Ok(count)
     } else {
-        Err("Toolblox couldn't close the Roblox clients. Can you try again?".to_string())
+        Err(concat!(
+            app_name!(),
+            " couldn't close the Roblox clients. Can you try again?"
+        )
+        .to_string())
     }
 }
 

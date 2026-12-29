@@ -1,16 +1,23 @@
 /**
- * Prints release notes: `node scripts/release-notes.mjs <version> <windows sha256> <macos sha256>`.
+ * Prints release notes: `node scripts/release-notes.mjs <version> <SHA256SUMS file>`.
  *
  * Lists `feat`, `fix`, and `perf` commit subjects since the previous tag under a fixed download
  * section, so every release explains which file to download.
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { parseChecksums } from "./checksums.mjs";
 
-const [version, windowsSha256, macosSha256] = process.argv.slice(2);
-if (!version || ![windowsSha256, macosSha256].every((sha256) => /^[0-9a-f]{64}$/.test(sha256 || ""))) {
-  console.error("Usage: node scripts/release-notes.mjs <version> <windows sha256> <macos sha256>");
+const [version, sumsFile] = process.argv.slice(2);
+if (!version || !sumsFile) {
+  console.error("Usage: node scripts/release-notes.mjs <version> <SHA256SUMS file>");
   process.exit(1);
 }
+const sums = parseChecksums(readFileSync(sumsFile, "utf8"));
+const checksums = ["Toolblox-Sparrow-Setup.exe", "Toolblox-Sparrow.dmg", "Toolblox-Setup.exe", "Toolblox.dmg"].map((file) => {
+  if (!sums.has(file)) throw new Error(`${sumsFile} has no ${file}.`);
+  return `- SHA-256 of \`${file}\`: \`${sums.get(file)}\``;
+});
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 let previous = "";
@@ -27,15 +34,18 @@ const sections = [["feat", "Features"], ["fix", "Fixes"], ["perf", "Performance"
 
 console.log(`## Download
 
-### ⬇️ [Download Toolblox from toolblox.dev](https://toolblox.dev/#download)
+### ⬇️ [Download from toolblox.dev](https://toolblox.dev/#download)
 
-For Windows 10 and 11, and macOS on Apple silicon and Intel. Installed copies update themselves the next time they open.
+- **Toolblox Sparrow**: run several Roblox clients at once, and add widgets for the games you play. No account manager, no sign-in.
+- **Toolblox**: the full app, for players who also want to manage accounts.
 
-- **Windows**: if Windows shows "Windows protected your PC", select **More info**, then **Run anyway**. Toolblox isn't code-signed yet.
-- **macOS**: the first time Toolblox opens, macOS says it can't verify the developer. Select **Done**, then open **System Settings → Privacy & Security** and select **Open Anyway**. Toolblox isn't notarized yet.
+They're separate apps, so you can install either or both. For Windows 10 and 11, and macOS on Apple silicon and Intel. Installed copies update themselves the next time they open.
+
+- **Windows**: if Windows shows "Windows protected your PC", select **More info**, then **Run anyway**. The apps aren't code-signed yet.
+- **macOS**: the first time an app opens, macOS says it can't verify the developer. Select **Done**, then open **System Settings → Privacy & Security** and select **Open Anyway**. The apps aren't notarized yet.
 
 > [!IMPORTANT]
-> The files below are used by the installer and updater, so download Toolblox from [toolblox.dev](https://toolblox.dev/#download) instead. "Source code (zip)" and "Source code (tar.gz)" are added by GitHub automatically and don't contain the app.
+> The files below are used by the installer and updater, so download the apps from [toolblox.dev](https://toolblox.dev/#download) instead. "Source code (zip)" and "Source code (tar.gz)" are added by GitHub automatically and don't contain the apps.
 
 ## Changes
 
@@ -43,5 +53,4 @@ ${sections.join("\n\n") || "Maintenance and internal changes."}
 
 ## Checksums
 
-- SHA-256 of \`Toolblox-Setup.exe\`: \`${windowsSha256}\`
-- SHA-256 of \`Toolblox.dmg\`: \`${macosSha256}\``);
+${checksums.join("\n")}`);

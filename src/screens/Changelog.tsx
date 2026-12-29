@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { inline, releases, type ChangelogBlock } from "@/changelog";
+import { homeTitle } from "@/edition";
 import { EmptyState, IconButton, Panel, Screen, type ScreenProps } from "@/shared";
 
 /** Set when the next changelog page opens because Toolblox was just updated. */
@@ -26,13 +27,13 @@ function Block({ block }: { block: ChangelogBlock }) {
 }
 
 /** Every bundled changelog, one version at a time, opening on the installed version. After an
- * update it's titled "What's new" and continues to the dashboard. */
+ * update it's titled "What's new" and continues to the first page. */
 export function ChangelogScreen({ state, navigate }: ScreenProps) {
   const [afterUpdate] = useState(() => { const value = openedAfterUpdate; openedAfterUpdate = false; return value; });
   const [version, setVersion] = useState(() => (releases.find(({ version }) => version === state.version) ?? releases[0])?.version);
   const release = releases.find((entry) => entry.version === version);
   const back = afterUpdate
-    ? <IconButton label="Back to dashboard" onClick={() => navigate("/")}><ArrowLeft /></IconButton>
+    ? <IconButton label={`Back to ${homeTitle.toLowerCase()}`} onClick={() => navigate("/")}><ArrowLeft /></IconButton>
     : <IconButton label="Back to settings" onClick={() => navigate("/settings")}><ArrowLeft /></IconButton>;
 
   return <Screen title={afterUpdate ? "What's new" : "Changelog"} actions={back} tools={<>

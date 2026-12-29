@@ -9,6 +9,11 @@ edition = "2024"
 name = "toolblox_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Each feature selects an edition. Tauri config overlays turn them on; see `src/edition.rs`.
+sparrow = []
+canary = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -37,7 +42,7 @@ tokio = { version = "1", features = ["macros", "time"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
-windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["apple-native"] }

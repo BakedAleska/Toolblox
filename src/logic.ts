@@ -1,4 +1,5 @@
 import type { Account, AccountTag, Note, Settings, SortOrder } from "./types";
+import { edition } from "./edition";
 
 export const accountName = (account: Account) => account.displayName || account.name;
 
@@ -116,7 +117,7 @@ export const filterLog = (log: string, source: string) =>
 
 /** The text "Copy logs" puts on the clipboard: the app version and platform, the error, and the recent log. */
 export const failureReport = (error: string, version: string, platform: string, log: string) =>
-  [`Toolblox ${version} on ${platform}`, `Error: ${error}`, "", "Recent log:", log.trim() || "The log is empty."].join("\n");
+  [`${edition.name} ${version} on ${platform}`, `Error: ${error}`, "", "Recent log:", log.trim() || "The log is empty."].join("\n");
 
 /** The smallest square, centred on the visible pixels of RGBA `data`, as `[x, y, size]`, or
  * undefined when every pixel is transparent. Used to crop the margin out of widget icons. */

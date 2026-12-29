@@ -1,18 +1,20 @@
 ---
 title: Terms of use
-description: The terms for using the Toolblox app, its widgets, and this website.
-updated: December 28, 2026
+description: The terms for using the Toolblox and Toolblox Sparrow apps, their widgets, and this website.
+updated: December 29, 2026
 ---
 
-These terms apply to the Toolblox desktop app, widgets installed through it, and
-toolblox.dev. Using any of them means you accept these terms. The source code is also
+These terms apply to the Toolblox and Toolblox Sparrow desktop apps, widgets installed through them,
+and toolblox.dev. In these terms, "Toolblox" means both apps unless a sentence names one of them.
+Using any of them means you accept these terms. The source code is also
 available under the [MIT License](#mit-license), which governs copying, changing, and sharing the
 code itself.
 
 ### Roblox accounts
 
-Only add Roblox accounts you own or have permission to use. You're responsible for what happens
-on the accounts you add, and for following the
+Only use Roblox accounts you own or have permission to use, whether you add them to Toolblox or sign
+in to them in Roblox itself. You're responsible for what happens on those accounts, and for
+following the
 [Roblox Terms of Use](https://www.roblox.com/info/terms). Toolblox is designed not to break any
 Roblox rules, but Roblox decides how its terms are enforced, so no outside app can promise how
 they'll be applied.

@@ -13,11 +13,15 @@ reads files, calls Roblox, or touches the credential store. It calls a command t
 documents every command, the `AppState` snapshot the interface renders from, how that snapshot is
 refreshed, and how widgets reach the same functionality.
 
+Every [edition](/docs/start/architecture/#editions) has the same boundary, but Toolblox Sparrow
+doesn't have the commands for accounts, players, and places. Each table below says when that applies.
+
 ## The pieces
 
 | File | Role |
 | --- | --- |
-| [`src-tauri/src/app_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/app_commands.rs) | Almost every command, the shared `Runtime`, and the frontend DTOs. |
+| [`src-tauri/src/app_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/app_commands.rs) | The commands every edition has, the shared `Runtime`, and the frontend DTOs. |
+| [`src-tauri/src/account_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/account_commands.rs) | The commands for accounts, players, and places. Not compiled into Sparrow. |
 | [`src-tauri/src/startup.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/startup.rs) | The three startup-gate commands. |
 | [`src-tauri/src/lib.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/lib.rs) | Builds the `Runtime`, registers commands with `invoke_handler`, and starts background work. |
 | [`src/bridge.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/bridge.ts) | The typed `bridge` object that wraps every command, plus the demo stand-in. |
@@ -35,7 +39,7 @@ refreshed, and how widgets reach the same functionality.
         ▼
  invoke("join_accounts", …)  ── IPC (ipc: / http://ipc.localhost) ──►
         ▼
- lib.rs invoke_handler ─► app_commands::join_accounts(app, account_ids, place_id, State<Runtime>)
+ lib.rs invoke_handler ─► account_commands::join_accounts(app, account_ids, place_id, State<Runtime>)
         │  Ok(value)  ─► serialized with serde (camelCase) ─► Promise resolves
         │  Err(String) ─────────────────────────────────────► Promise rejects with the message
         ▼                                                    bridge logs "Command … failed" and rethrows
@@ -55,8 +59,8 @@ Every app command receives `State<'_, Runtime>`, a single struct created in `lib
 | Field | Type | Purpose |
 | --- | --- | --- |
 | `storage` | `Arc<Storage>` | Locked, atomic JSON persistence rooted at the data folder. See [Accounts](/docs/app/accounts/#locking-and-atomic-writes). |
-| `credentials` | `Arc<OsCredentialStore>` | Roblox sessions in Credential Manager or the Keychain. |
-| `client` | `reqwest::Client` | HTTPS-only, no redirects, 20-second timeout, `Toolblox/<version>` user agent. |
+| `credentials` | `Arc<OsCredentialStore>` | Roblox sessions in Credential Manager or the Keychain. Not in Sparrow. |
+| `client` | `reqwest::Client` | HTTPS-only, no redirects, 20-second timeout, and the edition's name and version as the user agent, such as `Toolblox/<version>`. |
 | `widgets_root` | `PathBuf` | `<data>/widgets`. |
 | `catalogue` | `Mutex<Option<Catalogue>>` | The verified widget catalogue, once loaded. |
 | `catalogue_error` | `Mutex<Option<String>>` | Why the catalogue couldn't load, shown on the Widgets screen. |
@@ -65,9 +69,9 @@ Every app command receives `State<'_, Runtime>`, a single struct created in `lib
 | `widget_sessions` | `Mutex<WidgetSessions>` | Open widget sessions and their granted permissions. |
 | `multi_instance_helper` | `Option<PathBuf>` | Path of the bundled Windows multi-instance helper. |
 | `cleared_roblox_pids` | `Mutex<HashSet<u32>>` | Roblox processes the helper already handled. |
-| `expired_sessions` | `Mutex<HashSet<u64>>` | Accounts that need to sign in again. |
-| `join_generation` | `AtomicU64` | Stops joins in progress when it changes. |
-| `cancelled_joins` | `Mutex<HashSet<u64>>` | Accounts whose join was cancelled. |
+| `expired_sessions` | `Mutex<HashSet<u64>>` | Accounts that need to sign in again. Not in Sparrow. |
+| `join_generation` | `AtomicU64` | Stops joins in progress when it changes. Not in Sparrow. |
+| `cancelled_joins` | `Mutex<HashSet<u64>>` | Accounts whose join was cancelled. Not in Sparrow. |
 | `safe_mode` | `bool` | Widgets stay unloaded for this session. |
 | `updated` | `AtomicBool` | This launch is the first since an update. |
 
@@ -76,7 +80,7 @@ Every app command receives `State<'_, Runtime>`, a single struct created in `lib
 
 ## Every command
 
-`lib.rs` registers 47 commands in `tauri::generate_handler!`. All of them are invoked only through
+`lib.rs` registers 49 commands in `tauri::generate_handler!`, and 34 of them in Sparrow. All of them are invoked only through
 `bridge`, except where noted. "Async" commands run on Tauri's async runtime and may await network
 calls; the others run synchronously on a command thread.
 
@@ -96,11 +100,21 @@ These are defined in `startup.rs` and work before the app is ready. See
 | Command | Arguments | Returns | What it does | Bridge |
 | --- | --- | --- | --- | --- |
 | `get_app_state` | — | `AppStateDto` (async) | Builds the full interface snapshot. Loads the catalogue first if it hasn't been tried, names recent places, and fetches presence. [Details below](#how-get_app_state-builds-the-snapshot). | `getAppState()` |
-| `save_settings` | `settings: SettingsDto` | `()` (async) | Copies every DTO field onto the saved settings, re-parses `placeId` (blank clears it), saves, applies **always on top** to the main window, and enables or disables launch at login. If the login item can't change, the submitted settings are restored to their previous values and it fails with "The startup setting couldn't be changed. Does the operating system allow startup apps?". A changed place is then added to recent places only if Roblox confirms it exists; a missing place or failed lookup leaves the list unchanged. | `saveSettings(settings)` |
-| `place_exists` | `place_id: String` | `bool` (async) | Asks Roblox whether the place has a universe. `false` only for a `400` or `404`; network failures are errors. | `placeExists(placeId)` |
-| `search_places` | `query: String` | `Vec<PlaceMatch>` (async) | Searches Roblox games by name without a session. Returns up to 24 unsponsored games with their root place, player count, votes, maturity, and an `https:` icon, plus creator, visits, favorites, last update, genre, and price from the games API. Failures return an empty list, or results without icons or details. | `searchPlaces(query)` |
+| `save_settings` | `settings: SettingsDto` | `()` (async) | Copies every DTO field onto the saved settings, re-parses `placeId` (blank clears it), saves, applies **always on top** to the main window, and enables or disables launch at login. If the login item can't change, the submitted settings are restored to their previous values and it fails with "The startup setting couldn't be changed. Does the operating system allow startup apps?". A changed place is then added to recent places only if Roblox confirms it exists; a missing place or failed lookup leaves the list unchanged. Sparrow clears `placeId` and makes no lookup. | `saveSettings(settings)` |
+| `place_exists` | `place_id: String` | `bool` (async) | Not in Sparrow. Asks Roblox whether the place has a universe. `false` only for a `400` or `404`; network failures are errors. | `placeExists(placeId)` |
+| `search_places` | `query: String` | `Vec<PlaceMatch>` (async) | Not in Sparrow. Searches Roblox games by name without a session. Returns up to 24 unsponsored games with their root place, player count, votes, maturity, and an `https:` icon, plus creator, visits, favorites, last update, genre, and price from the games API. Failures return an empty list, or results without icons or details. | `searchPlaces(query)` |
 | `take_updated` | — | `bool` | Whether this launch is the first since an update. `true` only on the first call. | `takeUpdated()` |
 | `restart_app` | `safe_mode: bool` | `()` | Writes `on` or `off` to the `safe-mode-next-launch` marker, then restarts after the usual exit cleanup. | `restartApp(safeMode)` |
+
+### Roblox clients
+
+These work without an account, and don't connect to Roblox's web services.
+
+| Command | Arguments | Returns | What it does | Bridge |
+| --- | --- | --- | --- | --- |
+| `roblox_client_count` | — | `usize` (async) | Returns how many Roblox clients are running. | `robloxClientCount()` |
+| `open_roblox_client` | — | `()` (async) | Opens one more Roblox client on Roblox's home page, signed in to the account Roblox itself remembers. With `multiInstance` off, Roblox allows only one client. On Windows it opens a `roblox-player:` link that holds no ticket, and on macOS with `multiInstance` on it starts the player directly. | `openRobloxClient()` |
+| `close_all_clients` | — | `usize` (async) | Asks every running Roblox client to close, force-closes any still running after 5 seconds, and returns how many were running. In editions with accounts, auto-rejoin ignores drops for the next 2 minutes. | `closeAllClients()` |
 
 ### Window
 
@@ -113,7 +127,8 @@ These are defined in `startup.rs` and work before the app is ready. See
 
 ### Accounts
 
-The account flows are explained in depth on [Accounts](/docs/app/accounts/).
+The account flows are explained in depth on [Accounts](/docs/app/accounts/). None of these commands
+exist in Sparrow, and calling one there rejects.
 
 | Command | Arguments | Returns | What it does | Bridge |
 | --- | --- | --- | --- | --- |
@@ -157,11 +172,10 @@ The widget lifecycle is covered in the widget reference; this table lists the co
 | `read_log` | `lines: Option<usize>`, `all: Option<bool>` | `String` | The most recent log lines, 300 by default, or the whole log with `all`. | `readLog(lines?)`, `readFullLog()` |
 | `open_log_folder` | — | `()` | Opens the log folder in Explorer or Finder. | `openLogFolder()` |
 | `open_data_folder` | — | `()` | Opens the app folder, which holds the `widgets` folder, in Explorer or Finder. | `openDataFolder()` |
-| `close_all_clients` | — | `usize` | Asks every running Roblox client to close, force-closes any still running after 5 seconds, and returns how many were running. Auto-rejoin ignores drops for the next 2 minutes. | `closeAllClients()` |
 | `get_theme` | — | `String` | Loads the custom theme CSS from `theme.css`, or an empty string when there's none. | `getTheme()` |
 | `save_theme` | `css: String` | `()` | Validates and saves the custom theme CSS. It must be under 16 MB and can't load anything except data URLs. | `saveTheme(css)` |
 | `embed_theme_files` | `css: String` | `String` | Inlines each unconditional `@import` of a local CSS file and replaces each `url()` that names a local image or font file with a data URL. Absolute paths and `file:` URLs are local, and paths inside an imported file resolve against its folder. Other URLs are left unchanged. | `embedThemeFiles(css)` |
-| `export_theme` | — | `String` | Writes the saved theme to a new `Toolblox theme.css` file in Downloads, shows it in Explorer or Finder, and returns its path. | `exportTheme()` |
+| `export_theme` | — | `String` | Writes the saved theme to a new file named after the app, such as `Toolblox theme.css`, in Downloads, shows it in Explorer or Finder, and returns its path. | `exportTheme()` |
 | `write_log` | `level: "debug" \| "info" \| "warn" \| "error"`, `message: String`, `widget_id: Option<String>` | `()` | Writes a record under the `interface` target, or under the widget's target when `widget_id` is a valid widget ID. Lines are redacted and long messages cut. | `writeLog(level, message, widgetId?)` |
 
 `bridge.openExternal(url)` isn't a Toolblox command. It calls `openUrl` from
@@ -183,17 +197,18 @@ source of truth the interface renders from, and it contains no secrets.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `version` | `string` | `CARGO_PKG_VERSION` of the running build. |
-| `channel` | `"stable"` \| `"canary"` | `canary` for debug builds, which the version in the window's corner shows as `-canary`. |
+| `edition` | `"toolblox"` \| `"sparrow"` \| `"canary"` | Which [edition](/docs/start/architecture/#editions) is running. |
+| `channel` | `"stable"` \| `"canary"` | `canary` in the Canary edition, which the version in the window's corner shows as `-canary`. `stable` in every other build, debug builds included. It isn't the update channel, which is `sparrow` for Sparrow. |
 | `platform` | `"windows"` \| `"macos"` | `macos` on macOS, otherwise `windows`. |
 | `widgetsPath` | `string` | The installed widgets folder. |
 | `logsPath` | `string` | The log folder, or empty when logging didn't start. |
-| `accounts` | `Account[]` | Accounts in saved order, with presence. See below. |
+| `accounts` | `Account[]` | Accounts in saved order, with presence. Always empty in Sparrow. See below. |
 | `installedWidgets` | `WidgetSummary[]` | Valid installed widgets. See below. |
 | `widgetErrors` | `string[]` | Messages for installed widget folders that failed to load. |
 | `catalogue` | `CatalogueEntry[]` | Catalogue widgets that aren't installed. |
 | `catalogueError` | `string?` | Why the catalogue couldn't load. Serialized as `null` when there's none. |
 | `settings` | `Settings` | The editable settings. See below. |
-| `recentPlaces` | `RecentPlace[]` | Up to five `{ placeId, name? }`, newest first. |
+| `recentPlaces` | `RecentPlace[]` | Up to five `{ placeId, name? }`, newest first. Always empty in Sparrow. |
 | `safeMode` | `boolean` | Widgets are off for this session. |
 | `popouts` | `string[]` | IDs of widgets open in their own window. |
 
@@ -248,7 +263,8 @@ build is older than `minAppVersion`. See [Manifest](/docs/widgets/reference/mani
 ### `Settings`
 
 `SettingsDto` is the subset of [persisted settings](/docs/app/accounts/#settings) the interface can
-read and write through `save_settings`.
+read and write through `save_settings`. It has the same fields in every edition. In Sparrow the ones
+about accounts have no effect, and `multiInstance` defaults to `true`.
 
 | Field | Type |
 | --- | --- |
@@ -283,6 +299,8 @@ Widget-related settings (`disabledWidgets`, `widgetSettings`) and
 5. Filter the catalogue to entries whose folder isn't present in `widgets_root`.
 
 </Steps>
+
+Sparrow skips naming places in step 2 and all of step 3, so it makes no request to Roblox.
 
 Because step 3 makes network calls, `get_app_state` can take up to the client timeout when Roblox
 is slow. Storage errors fail the whole command; Roblox errors only degrade presence to `warning`.

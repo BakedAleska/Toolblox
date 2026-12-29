@@ -33,7 +33,10 @@ from the top.
   - widget-manifest-v1.schema.json
   - widget-ipc-v1.schema.json
 - scripts/
+  - install.mjs builds and installs Canary or Sparrow on this PC
   - publish-updates.mjs
+  - logos.mjs draws every edition's logo and icons
+  - release-assets.mjs finds each app's update files in a release
   - release-notes.mjs
   - set-version.mjs
   - third-party-notices.mjs
@@ -50,11 +53,13 @@ from the top.
   - screens/
     - Accounts.tsx
     - Dashboard.tsx
+    - Home.tsx the first page in Sparrow
     - Settings.tsx
     - Widgets.tsx
   - widgets/host.tsx module widget host
   - App.tsx
   - bridge.ts
+  - edition.ts which app the interface was built as
   - index.css
   - logic.ts
   - logic.test.ts
@@ -63,16 +68,18 @@ from the top.
   - types.ts
 - src-tauri/ Rust host
   - capabilities/default.json
-  - icons/
+  - icons/ Toolblox's icons, with sparrow/ and canary/ inside
   - resources/multi-instance/
   - src/ one file per module
   - windows/installer-hooks.nsh
   - build.rs
   - Cargo.toml
   - tauri.conf.json
+  - tauri.canary.conf.json
   - tauri.demo.conf.json
   - tauri.macos.conf.json
   - tauri.preview.conf.json
+  - tauri.sparrow.conf.json
   - tauri.windows.conf.json
 - AGENTS.md
 - components.json
@@ -95,7 +102,7 @@ from the top.
 | [`AGENTS.md`](https://github.com/BakedAleska/Toolblox/blob/main/AGENTS.md) | Engineering rules for contributors and AI agents: stack boundaries, code style, UI rules, and required verification. |
 | [`CONTRIBUTING.md`](https://github.com/BakedAleska/Toolblox/blob/main/CONTRIBUTING.md) | How to propose changes, the expectation that every Rust item has a `///` comment, and what must stay in Rust. |
 | [`SECURITY.md`](https://github.com/BakedAleska/Toolblox/blob/main/SECURITY.md) | How to report a vulnerability, and a link to the full security policy on the website. |
-| [`package.json`](https://github.com/BakedAleska/Toolblox/blob/main/package.json) | Interface dependencies and the npm scripts (`dev`, `build`, `check`, `test`, `tauri`, `demo`, `preview:installer`). |
+| [`package.json`](https://github.com/BakedAleska/Toolblox/blob/main/package.json) | Interface dependencies and the npm scripts (`dev`, `build`, `check`, `test`, `tauri`, `app`, `app:sparrow`, `canary`, `sparrow`, `logos`, `demo`, `preview:installer`). |
 | [`index.html`](https://github.com/BakedAleska/Toolblox/blob/main/index.html) | The Vite entry page. It holds only `<div id="root">` and loads `/src/main.tsx`. |
 | [`vite.config.ts`](https://github.com/BakedAleska/Toolblox/blob/main/vite.config.ts) | Vite with the React and Tailwind CSS plugins, the `@` alias for `/src`, a fixed dev port of 1420 (`strictPort`), and `src-tauri` excluded from file watching. |
 | [`tsconfig.json`](https://github.com/BakedAleska/Toolblox/blob/main/tsconfig.json) | Strict TypeScript for `src`, with `noUnusedLocals`, `noUnusedParameters`, and the `@/*` path alias. `tsconfig.node.json` covers `vite.config.ts`. |
@@ -143,6 +150,7 @@ the current `state`, `refresh`, `navigate`, `notify`, `confirm`, `join`, `askPla
 
 | Screen | Contents |
 | --- | --- |
+| `Home.tsx` | The first page in Sparrow: the multi Roblox switch, the number of open clients, **Open Roblox**, installed widgets, and the same slots as the Dashboard. |
 | `Dashboard.tsx` | Account, In game, and enabled widget tiles, a Recently played list with one-click rejoin, iframe widget dashboard tiles, and the `dashboard.stats` and `dashboard.sections` slots. |
 | `Accounts.tsx` | The account list: add, remove, notes, per-account places, ordering, and joining, with the `accounts.toolbar` and `accounts.row` slots. |
 | `Widgets.tsx` | Installed widgets (enable, open, update, settings, uninstall), the catalogue with install confirmation, load errors, and in development builds the widgets folder path. |
@@ -160,7 +168,8 @@ enabled, disabled, or removed (`syncWidgetModules`); and provides `WidgetBoundar
 
 `src/lib/utils.ts` re-exports `cn` for class name merging. `src/assets` is empty; static assets
 the interface references by URL, such as `/assets/logo.svg` and `/assets/splash.svg`, live in
-`public/assets` and are served at the root.
+`public/assets` and are served at the root. Each edition has its own logo there: `logo.svg`,
+`logo-sparrow.svg`, and `logo-canary.svg`.
 
 ## `src-tauri`: the Rust host
 
@@ -203,6 +212,8 @@ Tauri merges platform and override files on top of
 | `tauri.conf.json` | The base configuration. Identifier `com.bakedaleska.toolblox`. Runs `npm run dev` against `http://localhost:1420` in development and `npm run build` into `../dist` for builds. Declares one hidden `main` window, 900×500 with a 720×480 minimum. Sets the main window CSP and the `default` capability. Bundles the multi-instance helper resources, sets NSIS to `currentUser` install mode with `windows/installer-hooks.nsh`, and configures the updater public key with `requireSignedVersion` and passive Windows install mode. Updater `endpoints` are empty because `startup.rs` supplies the endpoint at runtime. |
 | `tauri.windows.conf.json` | Bundles only the NSIS installer on Windows. |
 | `tauri.macos.conf.json` | Bundles the `app` and `dmg` targets on macOS, ad-hoc signs the app, and leaves out the Windows multi-instance helper. |
+| `tauri.sparrow.conf.json` | Selects Toolblox Sparrow: its name, identifier, executable name, icons, the `sparrow` Cargo feature, and `--mode sparrow` for Vite. See [Editions](/docs/start/architecture/#editions). |
+| `tauri.canary.conf.json` | Selects Toolblox Canary the same way, and turns off `createUpdaterArtifacts`, because Canary never updates. |
 | `tauri.demo.conf.json` | Used by `npm run demo`. Changes `beforeDevCommand` to `npm run dev -- --mode demo` so the interface runs on sample data. |
 | `tauri.preview.conf.json` | Used by `npm run preview:installer`. Turns off `createUpdaterArtifacts` so a debug NSIS installer builds without signing keys. |
 
@@ -228,13 +239,16 @@ binary can be inspected against its source.
 
 ### `windows/installer-hooks.nsh`
 
-An NSIS hook that runs before uninstall and removes the `Toolblox` value from
+An NSIS hook that runs before uninstall and removes the value named after the app from
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, so launch at login doesn't outlive the app.
+Other editions' values stay.
 
 ### `icons`
 
 Application icons for every bundle target. `tauri.conf.json` uses the 32, 128, and 256 pixel PNGs,
-`icon.icns`, and `icon.ico`.
+`icon.icns`, and `icon.ico`. `icons/sparrow` and `icons/canary` hold the same files for the other
+editions. `npm run logos` generates them from the template in `scripts/logos.mjs`, along with every
+edition's interface logo.
 
 ## `schemas`
 
@@ -257,8 +271,11 @@ Node scripts used by the release and Pages workflows. All can also run locally.
 | Script | What it does |
 | --- | --- |
 | [`set-version.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/set-version.mjs) | `node scripts/set-version.mjs 0.3.0-beta` writes the version into `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock`. The demo state in `src/bridge.ts` reads it from `package.json`. With `--check` it only verifies the version is newer than the current one. Every file must agree because the update gate compares the Cargo version with the signed manifest. |
-| [`release-notes.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/release-notes.mjs) | Prints release notes from the `feat`, `fix`, and `perf` commit subjects since the previous tag, under a fixed download section with the installer's SHA-256. |
-| [`publish-updates.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/publish-updates.mjs) | Copies the built site from `site/dist` into `_site`, then writes `updates/stable.json` (for the latest release's installer, valid for seven days) and `catalogue/v1.json`, each with a detached Ed25519 `.sig`. The catalogue lists every widget in `widgets/`. |
+| [`logos.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/logos.mjs) | `npm run logos` draws each edition's logo from one template and its three-color palette, then generates the Sparrow and Canary app icons. Toolblox's own icons are committed and aren't regenerated. |
+| [`release-notes.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/release-notes.mjs) | Prints release notes from the `feat`, `fix`, and `perf` commit subjects since the previous tag, under a fixed download section, and lists the SHA-256 of both apps' downloads from `SHA256SUMS`. |
+| [`publish-updates.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/publish-updates.mjs) | Copies the built site from `site/dist` into `_site`, then writes `updates/stable.json` and `updates/sparrow.json` (for the latest release's update files, valid for seven days) and `catalogue/v1.json`, each with a detached Ed25519 `.sig`. The catalogue lists every widget in `widgets/`. |
+| [`install.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/install.mjs) | `npm run canary` and `npm run sparrow` build that edition as a debug build and install it on this Windows PC. The first run uses the edition's installer, and later runs replace the program in its folder. |
+| [`release-assets.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/release-assets.mjs) | Finds an app's update files among a release's assets, and fails when only some of them are there. `publish-updates.mjs` uses it. |
 | [`widgets.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/widgets.mjs) | `node scripts/widgets.mjs` checks every folder in `widgets/`. `publish-updates.mjs` uses it to package each one into a reproducible ZIP and build its catalogue entry. |
 | [`third-party-notices.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/third-party-notices.mjs) | Writes the license texts of every Rust crate and npm package that ships in a release build into `THIRD-PARTY-NOTICES.txt`. |
 
@@ -310,14 +327,21 @@ cargo clippy --all-targets -- -D warnings                        # in src-tauri
 cargo test                                                       # in src-tauri
 cargo doc --no-deps --document-private-items --lib               # RUSTDOCFLAGS=-D warnings
 cargo clippy --release --all-targets -- -D warnings              # in src-tauri
+cargo clippy --all-targets --features sparrow -- -D warnings     # in src-tauri
+cargo test --features sparrow                                    # in src-tauri
+cargo clippy --release --all-targets --features sparrow -- -D warnings   # in src-tauri
+cargo clippy --all-targets --features canary -- -D warnings      # in src-tauri
 npm run tauri build -- --debug --no-bundle
+npm run tauri build -- --debug --no-bundle --config src-tauri/tauri.sparrow.conf.json
 ```
 
 A separate `widgets` job on `ubuntu-latest` runs `node scripts/widgets.mjs` to check every
 catalogue widget folder.
 
 The `cargo doc` step fails on any rustdoc warning, such as a broken intra-doc link. The release
-clippy pass matters because much of `startup.rs` only compiles outside debug builds.
+clippy pass matters because much of `startup.rs` only compiles outside debug builds. The Sparrow
+runs matter because Sparrow compiles different code. Canary is the full app under another name, so
+linting it is enough.
 
 ### `docs.yml`
 
@@ -352,10 +376,11 @@ installed apps would stop opening within a week.
 ### `release.yml`
 
 Started manually from `main` with a version and an optional **dry run**. A `check` job confirms
-the version is new and untagged. Then a `build` job runs on Windows and macOS in parallel: each
-sets the version with `set-version.mjs`, runs `npm run check`, `npm test`, and `cargo test`, and
-builds with `npm run tauri build -- --bundles nsis` on Windows or
-`npm run tauri build -- --target universal-apple-darwin --bundles app,dmg` on macOS.
+the version is new and untagged. Then a `build` job runs four times in parallel, for Toolblox and
+Sparrow on Windows and macOS. Each sets the version with `set-version.mjs`, runs `npm run check`,
+`npm test`, and `cargo test`, and builds with `npm run tauri build -- --bundles nsis` on Windows or
+`npm run tauri build -- --target universal-apple-darwin --bundles app,dmg` on macOS. Sparrow's builds
+add `--config src-tauri/tauri.sparrow.conf.json`, and use `sparrow.json` as the update manifest.
 The build receives the endpoints and public keys as compile-time environment variables, which
 `startup.rs` and `app_commands.rs` read with `option_env!`:
 
@@ -367,9 +392,9 @@ The build receives the endpoints and public keys as compile-time environment var
 | `TOOLBLOX_CATALOGUE_URL` | `refresh_catalogue_data` |
 | `TOOLBLOX_CATALOGUE_PUBLIC_KEY` | `refresh_catalogue_data` |
 
-Windows prepares `Toolblox-Setup.exe`, its `.sig`, the identical `Toolblox-Update.exe`, and
-`THIRD-PARTY-NOTICES.txt`; macOS prepares `Toolblox.dmg`, `Toolblox.app.tar.gz`, and its `.sig`.
-Each uploads them as a workflow artifact. Unless it's a dry run, a `release` job writes
-`SHA256SUMS` for both installers and both updates, then commits
-`chore(release): <version>`, tags `v<version>`, publishes the GitHub release with both platforms'
-files, and calls `pages.yml` so installed apps move to the new version on their next launch.
+Windows prepares `Toolblox-Setup.exe`, its `.sig`, and the identical `Toolblox-Update.exe`; macOS
+prepares `Toolblox.dmg`, `Toolblox.app.tar.gz`, and its `.sig`. Sparrow's names start with
+`Toolblox-Sparrow` instead. The Toolblox build on Windows also prepares `THIRD-PARTY-NOTICES.txt` for
+both apps. Each uploads its files as a workflow artifact. Unless it's a dry run, a `release` job
+writes `SHA256SUMS` for every installer and update, then commits
+`chore(release): <version>`, tags `v<version>`, publishes the GitHub release with both apps' files, and calls `pages.yml` so installed apps move to the new version on their next launch.

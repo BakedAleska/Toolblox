@@ -7,6 +7,12 @@ sidebar:
 
 import { Aside, FileTree, Steps } from '@astrojs/starlight/components';
 
+<Aside title="Toolblox only">
+Toolblox Sparrow has no account manager. The code on this page isn't compiled into it, apart from the
+settings file, the locking and atomic writes, and multi Roblox. See
+[Editions](/docs/start/architecture/#editions).
+</Aside>
+
 Accounts are the core of Toolblox. Every other feature, including presence, auto-rejoin, and most
 widgets, builds on the list of saved accounts and the Roblox sessions behind them. This page follows
 an account through its whole lifecycle: how it's added through an isolated sign-in window, how its
@@ -30,7 +36,7 @@ the numeric account ID, which is an opaque handle for asking Rust to act on that
 | [`src-tauri/src/roblox.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/roblox.rs) | Every Roblox HTTP call and the strict `roblox-player:` URI builder. |
 | [`src-tauri/src/multi_instance.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/multi_instance.rs) | Lets several Roblox clients run at once on Windows and macOS. |
 | [`src-tauri/src/roblox_process.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/roblox_process.rs) | Finds running Roblox clients. |
-| [`src-tauri/src/app_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/app_commands.rs) | The commands that tie the above together: sign-in, join, notes, places, reorder, remove. |
+| [`src-tauri/src/account_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/account_commands.rs) | The commands that tie the above together: sign-in, join, notes, places, reorder, remove. |
 | [`src/screens/Accounts.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Accounts.tsx) | The Accounts screen. |
 | [`src/logic.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/logic.ts) | Sorting, display names, relative times, and the client-side place ID parser. |
 
@@ -97,7 +103,7 @@ file has camelCase keys. See
 | `placeId` | `String` | `""` | Default place to join. Empty when none is set. |
 | `disabledWidgets` | `Vec<String>` | `[]` | Installed widgets that are turned off. |
 | `widgetSettings` | `BTreeMap<String, Value>` | `{}` | Each widget's own JSON store, keyed by widget ID. |
-| `multiInstance` | `bool` | `false` | Allow several Roblox clients at once. |
+| `multiInstance` | `bool` | `false`, or `true` in Sparrow | Allow several Roblox clients at once. |
 | `autoRejoin` | `bool` | `false` | Rejoin accounts that leave a game. |
 | `openOnLaunch` | `bool` | `false` | Launch Toolblox at login. |
 | `runInBackground` | `bool` | `true` | Closing the window hides to the tray. |
@@ -141,7 +147,7 @@ Three different shapes describe an account, and only the last two ever reach Jav
 | --- | --- | --- | --- |
 | `StoredAccount` | `models.rs` | Everything in `accounts.json`, including `widget_data` and `extra`. | No |
 | `AccountDto` | `models.rs` | `id`, `name`, `displayName`, `avatarUrl`, `notes`, `addedAt`, `lastPlayedAt`, `playCount`, `placeId`, `lastPlaceId`. | Yes, flattened into `AccountView` |
-| `AccountView` | `app_commands.rs` | `AccountDto` plus `presence`, and `gameName` and `gamePlaceId` when known. | Yes, as `Account` in `src/types.ts` |
+| `AccountView` | `account_commands.rs` | `AccountDto` plus `presence`, and `gameName` and `gamePlaceId` when known. | Yes, as `Account` in `src/types.ts` |
 
 `AccountDto` drops `widget_data` (widgets read it through permission-checked IPC instead) and
 `extra` (which could hold anything a future version wrote). A unit test,
@@ -166,6 +172,7 @@ resolves the Toolblox data folder per platform.
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\Toolblox` (falls back to `%USERPROFILE%\AppData\Local\Toolblox`) |
 | macOS | `~/Library/Application Support/Toolblox` |
+| Toolblox Canary | The same folder as Toolblox, so both show the same accounts |
 | Debug builds | `TOOLBLOX_DATA_DIR` when that variable is set |
 
 <FileTree>
@@ -242,6 +249,8 @@ defines a `CredentialStore` trait with three operations, one session per account
 | Windows | Windows Credential Manager (`keyring` feature `windows-native`) | Service `Toolblox`, user `account-<id>` |
 | macOS | Login Keychain (`keyring` feature `apple-native`) | Service `Toolblox`, account `account-<id>` |
 | Other | None | Every call returns `Unsupported`: "Secure session storage isn't supported here. Can you use Windows or macOS?" |
+
+Toolblox Canary uses the same service, so signing in or removing an account in one changes both.
 
 A `keyring::Error::NoEntry` maps to `CredentialError::Missing` ("The saved session wasn't found.
 Can you sign in again?"). Every other keyring failure maps to `Platform` ("Toolblox couldn't access
@@ -385,7 +394,7 @@ calls `refresh()`.
 
 ### Profile backfill
 
-After startup reaches the ready state, `backfill_profiles` in `app_commands.rs` looks for saved
+After startup reaches the ready state, `backfill_profiles` in `account_commands.rs` looks for saved
 accounts with no `avatar_url` and fills in `name`,
 `display_name`, and `avatar_url` from `roblox::public_profile`. Failures are logged and skipped.
 
@@ -464,7 +473,7 @@ response stay `Unknown`. `userPresenceType` maps to `PresenceState`:
 | `3` | `InStudio` | `playing` |
 | other or missing | `Unknown` | `warning` |
 
-The interface column comes from `account_views` in `app_commands.rs`. `warning` is displayed as
+The interface column comes from `account_views` in `account_commands.rs`. `warning` is displayed as
 "Status unavailable". Place, universe, and the `lastLocation` game name are kept only for users in
 game or in Studio; zero IDs are dropped and the name is trimmed and capped at 100 characters.
 

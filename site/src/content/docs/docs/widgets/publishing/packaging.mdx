@@ -184,13 +184,14 @@ installation.
 
 ## Development builds
 
-Development builds (the `canary` channel, built with debug assertions) load unpacked widgets
-straight from the widgets folder. The Widgets page shows that folder's path with a copy button.
+Development builds (debug builds of any edition) load unpacked widgets straight from the widgets
+folder. The Widgets page shows that folder's path with a copy button. For `npm run app`, which runs
+Toolblox Canary:
 
 | Platform | Widgets folder |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\Toolblox\widgets` |
-| macOS | `~/Library/Application Support/Toolblox/widgets` |
+| Windows | `%LOCALAPPDATA%\Toolblox Canary\widgets` |
+| macOS | `~/Library/Application Support/Toolblox Canary/widgets` |
 | Override | `$TOOLBLOX_DATA_DIR/widgets` when `TOOLBLOX_DATA_DIR` is set (debug builds only) |
 
 <Steps>

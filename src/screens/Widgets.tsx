@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { bridge } from "@/bridge";
+import { edition } from "@/edition";
 import { cn } from "@/lib/utils";
 import { lift } from "@/lib/motion";
 import { Hint, Panel, Screen, SectionTitle, Spinner, WidgetLogo, permissionSummary, type ScreenProps, failure } from "@/shared";
@@ -83,7 +84,7 @@ export function Widgets({ state, refresh, navigate, notify, done, confirm }: Scr
 
 /** The Toolblox version a widget needs. Says to update when this build is older. */
 function Requirement({ version, supported }: { version: string; supported: boolean }) {
-  return <p className={cn("text-xs", supported ? "text-muted-foreground/80" : "text-warning")}>Requires Toolblox {version} or later.{!supported && " Update Toolblox to install it."}</p>;
+  return <p className={cn("text-xs", supported ? "text-muted-foreground/80" : "text-warning")}>Requires {edition.name} {version} or later.{!supported && ` Update ${edition.name} to install it.`}</p>;
 }
 
 function WidgetCard({ name, logoUrl, bannerUrl, meta, description, permissions, requirement, active = true, action, footer, className }: { name: string; logoUrl?: string; bannerUrl?: string; meta?: string; description: string; permissions: string[]; requirement?: ReactNode; active?: boolean; action?: ReactNode; footer: ReactNode; className?: string }) {
@@ -133,7 +134,7 @@ function WidgetCard({ name, logoUrl, bannerUrl, meta, description, permissions, 
 function InstalledCard({ widget, busy, error, actions, open, toggle, update }: { widget: WidgetSummary; busy: boolean; error?: string; actions: WidgetAction[]; open: () => void; toggle: (enabled: boolean) => void; update: () => void }) {
   const updateAvailable = widget.availableVersion && widget.availableVersion !== widget.version;
   return <WidgetContextMenu actions={actions}><WidgetCard className="shrink-0 snap-start" name={widget.name} logoUrl={widget.logoUrl} bannerUrl={widget.bannerUrl} meta={widget.version ? `v${widget.version}` : undefined} description={widget.description} permissions={widget.permissions} active={widget.enabled}
-    requirement={updateAvailable && widget.availableNeedsApp && <p className="text-xs text-warning">v{widget.availableVersion} requires Toolblox {widget.availableNeedsApp} or later.</p>}
+    requirement={updateAvailable && widget.availableNeedsApp && <p className="text-xs text-warning">v{widget.availableVersion} requires {edition.name} {widget.availableNeedsApp} or later.</p>}
     action={<Switch checked={widget.enabled} disabled={busy} onCheckedChange={(value) => toggle(value)} aria-label={`Enable ${widget.name}`} />}
     footer={<>
       <Button variant="outline" size="sm" disabled={!widget.enabled} onClick={open}>Open</Button>

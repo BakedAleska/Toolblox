@@ -10,7 +10,8 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 The catalogue is a signed JSON file listing every reviewed widget that Toolblox can install. Each
 entry names a package URL, pins the package's SHA-256, and lists its permissions. Toolblox
 verifies the file's Ed25519 signature over its exact bytes before parsing it, and refuses to
-install anything that isn't in it.
+install anything that isn't in it. Toolblox and Toolblox Sparrow use the same catalogue, so every
+listed widget is offered in both.
 
 Sources:
 [`Catalogue::parse_verified`](/api/toolblox_lib/widgets/struct.Catalogue.html) in
@@ -196,7 +197,9 @@ packages every folder and lists it in the signed catalogue, so a listing is one 
 
 <Steps>
 
-1. **Build and test** the widget as an unpacked folder in a development build.
+1. **Build and test** the widget as an unpacked folder in a development build, in both Toolblox
+   (`npm run app`) and Sparrow (`npm run app:sparrow`). In Sparrow the account list is empty; see
+   [Widgets without accounts](/docs/widgets/reference/host-api/#widgets-without-accounts).
 
 2. **Add the folder** as `widgets/<id>/`, with `widget.json`, its files, and a `LICENSE` file with
    an [OSI-approved license](https://opensource.org/licenses). The manifest needs a `description`,

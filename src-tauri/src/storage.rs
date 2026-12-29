@@ -5,7 +5,7 @@ use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -31,16 +31,25 @@ impl fmt::Display for StorageError {
         match self {
             Self::Io(_) => write!(
                 formatter,
-                "Toolblox couldn't access its local data. Is the data folder available?"
+                concat!(
+                    app_name!(),
+                    " couldn't access its local data. Is the data folder available?"
+                )
             ),
             Self::Invalid(message) => formatter.write_str(message),
             Self::Json(_) => write!(
                 formatter,
-                "Toolblox couldn't read its local data. Is the file intact?"
+                concat!(
+                    app_name!(),
+                    " couldn't read its local data. Is the file intact?"
+                )
             ),
             Self::Locked => write!(
                 formatter,
-                "Toolblox couldn't lock its local data. Can you restart the app?"
+                concat!(
+                    app_name!(),
+                    " couldn't lock its local data. Can you restart the app?"
+                )
             ),
         }
     }
@@ -70,7 +79,8 @@ impl From<serde_json::Error> for StorageError {
 
 /// Reads and writes `settings.json`, `accounts.json`, and `theme.css` in the data folder.
 ///
-/// One lock serializes every read and write, so read-modify-write updates can't lose changes.
+/// One lock serializes every read and write, so read-modify-write updates can't lose changes. It
+/// covers other processes too, because Toolblox and Canary use the same folder.
 pub struct Storage {
     root: PathBuf,
     gate: Mutex<()>,
@@ -85,21 +95,43 @@ impl Storage {
         }
     }
 
-    /// Returns the data folder.
-    pub fn root(&self) -> &Path {
-        &self.root
+    /// Waits for every other read and write in this process and others. The lock ends when the
+    /// result is dropped, or when the process exits.
+    fn lock(&self) -> Result<(File, MutexGuard<'_, ()>), StorageError> {
+        let guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let file = self.lock_file("storage.lock")?;
+        file.lock()?;
+        Ok((file, guard))
+    }
+
+    /// Opens a file that's only used for locking.
+    fn lock_file(&self, name: &str) -> io::Result<File> {
+        fs::create_dir_all(&self.root)?;
+        OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.root.join(name))
+    }
+
+    /// Makes this process the one that watches the accounts for auto-rejoin, while the result is
+    /// kept. Returns `None` when another process already does.
+    #[cfg(not(feature = "sparrow"))]
+    pub fn claim_monitor(&self) -> Option<File> {
+        let file = self.lock_file("auto-rejoin.lock").ok()?;
+        file.try_lock().ok().map(|()| file)
     }
 
     /// Loads settings, or the defaults when none are saved.
     pub fn load_settings(&self) -> Result<Settings, StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         self.load_settings_unlocked()
     }
 
     /// Validates and atomically replaces the saved settings.
     #[cfg(test)]
     pub fn save_settings(&self, settings: &Settings) -> Result<(), StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         settings.validate().map_err(StorageError::Invalid)?;
         write_json_atomic(&self.root.join("settings.json"), settings)
     }
@@ -110,7 +142,7 @@ impl Storage {
         &self,
         update: impl FnOnce(&mut Settings) -> Result<T, StorageError>,
     ) -> Result<T, StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         let mut settings = self.load_settings_unlocked()?;
         let result = update(&mut settings)?;
         settings.validate().map_err(StorageError::Invalid)?;
@@ -122,7 +154,7 @@ impl Storage {
     /// version that opened before. The first run on this device isn't an update. Data saved before
     /// 0.4.8 has no version, so it counts as an update.
     pub fn record_version(&self, current: &semver::Version) -> Result<bool, StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         let path = self.root.join("settings.json");
         let used_before = path.exists() || self.root.join("accounts.json").exists();
         let mut settings = self.load_settings_unlocked()?;
@@ -141,14 +173,14 @@ impl Storage {
 
     /// Loads the saved accounts, or none when the file doesn't exist.
     pub fn load_accounts(&self) -> Result<Vec<StoredAccount>, StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         self.load_accounts_unlocked()
     }
 
     /// Validates and atomically replaces the saved accounts.
     #[cfg(test)]
     pub fn save_accounts(&self, accounts: &[StoredAccount]) -> Result<(), StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         validate_accounts(accounts)?;
         write_json_atomic(&self.root.join("accounts.json"), accounts)
     }
@@ -159,7 +191,7 @@ impl Storage {
         &self,
         update: impl FnOnce(&mut Vec<StoredAccount>) -> Result<T, StorageError>,
     ) -> Result<T, StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         let mut accounts = self.load_accounts_unlocked()?;
         let result = update(&mut accounts)?;
         validate_accounts(&accounts)?;
@@ -169,7 +201,7 @@ impl Storage {
 
     /// Loads the custom theme CSS, or none when it isn't saved.
     pub fn load_theme(&self) -> Result<String, StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         let path = self.root.join("theme.css");
         if !path.exists() {
             return Ok(String::new());
@@ -181,7 +213,7 @@ impl Storage {
 
     /// Validates and atomically replaces the custom theme CSS.
     pub fn save_theme(&self, css: &str) -> Result<(), StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         crate::theme::validate(css).map_err(StorageError::Invalid)?;
         write_atomic(&self.root.join("theme.css"), css.as_bytes())
     }
@@ -190,7 +222,7 @@ impl Storage {
     /// game, once. Without a current game, they stay where they show when no game is set. Accounts
     /// keep their general values too.
     pub fn move_to_games(&self) -> Result<(), StorageError> {
-        let _guard = self.gate.lock().map_err(|_| StorageError::Locked)?;
+        let _guard = self.lock()?;
         let mut settings = self.load_settings_unlocked()?;
         if settings.per_game {
             return Ok(());
@@ -458,6 +490,45 @@ mod tests {
             thread.join().unwrap();
         }
         assert_eq!(store.load_accounts().unwrap()[0].play_count, 8);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Separate `Storage` values share only the lock file, like two editions open at once.
+    #[test]
+    fn editions_sharing_a_folder_lose_no_writes_and_watch_once() {
+        let root = test_root("shared");
+        Storage::new(root.clone())
+            .save_accounts(&[account()])
+            .unwrap();
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let store = Storage::new(root.clone());
+                thread::spawn(move || {
+                    for _ in 0..5 {
+                        store
+                            .update_accounts(|accounts| {
+                                accounts[0].play_count += 1;
+                                Ok(())
+                            })
+                            .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        let store = Storage::new(root.clone());
+        assert_eq!(store.load_accounts().unwrap()[0].play_count, 20);
+
+        #[cfg(not(feature = "sparrow"))]
+        {
+            let first = store.claim_monitor();
+            assert!(first.is_some());
+            assert!(Storage::new(root.clone()).claim_monitor().is_none());
+            drop(first);
+            assert!(store.claim_monitor().is_some());
+        }
         fs::remove_dir_all(root).unwrap();
     }
 

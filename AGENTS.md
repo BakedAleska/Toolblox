@@ -1,7 +1,27 @@
 # Toolblox
 
-Toolblox is a Windows-first, macOS-supported Tauri 2 desktop app for managing Roblox accounts
-and installing reviewed game-specific widgets. `PRODUCT.md` is the product authority.
+Toolblox is a Windows-first, macOS-supported Tauri 2 desktop app for running several Roblox clients,
+managing Roblox accounts, and installing reviewed game-specific widgets. `PRODUCT.md` is the product
+authority.
+
+## Editions
+
+One codebase builds three separate apps: Toolblox (the full app), Toolblox Sparrow (multi Roblox and
+widgets, no accounts), and Toolblox Canary (the full app's development build, not public).
+
+- The Tauri overlay is the only switch: `src-tauri/tauri.sparrow.conf.json` or
+  `tauri.canary.conf.json` sets the name, identifier, icons, Cargo feature, and Vite mode. No overlay
+  builds Toolblox. Rust reads the edition from `edition.rs`, and the interface from `src/edition.ts`.
+- Sparrow must not compile in account code: no `credentials`, `login`, `auto_rejoin`, or `roblox`
+  modules, and no requests to Roblox's web services. Gate new account code out of the `sparrow`
+  feature.
+- Text that names the running app uses the edition name, never a literal "Toolblox".
+- Canary shares Toolblox's accounts, sessions, settings, and theme (`edition::STORE`), so changes to
+  their format must stay readable by the released Toolblox. Sparrow shares nothing.
+- Never change Toolblox's identifier, data folder, update manifest, or asset names. Installed copies
+  depend on them.
+- Logos come from one template. Change `scripts/logos.mjs` and run `npm run logos`; don't edit the
+  generated files.
 
 ## Stack and boundaries
 
@@ -92,9 +112,10 @@ and installing reviewed game-specific widgets. `PRODUCT.md` is the product autho
 
 - Frontend changes run `npm run check` and relevant tests.
 - Rust changes run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and
-  `cargo test` from `src-tauri`.
+  `cargo test` from `src-tauri`. Run Clippy and the tests again with `--features sparrow`.
 - Security-sensitive branches, parsers, persistence, migration, updater decisions, widget
   packaging, and safe mode require focused tests.
-- On the maintainer's Windows PC, the installed Toolblox is always Canary. After finishing changes
-  to `src`, `src-tauri`, or `public`, run `npm run canary` to install them.
+- On the maintainer's Windows PC, Toolblox, Sparrow, and Canary are installed side by side as
+  separate apps. After finishing changes to `src`, `src-tauri`, or `public`, run `npm run canary`,
+  and also `npm run sparrow` when they affect Sparrow. Never install over the released Toolblox.
 - Don't claim a workflow works from a build alone. Verify it in the running app.

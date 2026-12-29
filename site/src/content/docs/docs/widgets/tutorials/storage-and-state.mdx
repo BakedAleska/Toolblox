@@ -37,7 +37,8 @@ widgets use:
 | `installedWidgets` | A summary of each installed widget, including `id`, `name`, `version`, and `enabled`. |
 | `recentPlaces` | Recently used places, each a `placeId` and, once looked up, a game `name`. |
 | `platform` | `"windows"` or `"macos"`. |
-| `version`, `channel` | The Toolblox version and `"stable"` or `"canary"`. |
+| `edition` | The app the widget runs in: `"toolblox"`, `"sparrow"`, or `"canary"`. Sparrow never has any `accounts`. See [Widgets without accounts](/docs/widgets/reference/host-api/#widgets-without-accounts). |
+| `version`, `channel` | The app's version, and `"canary"` in the Canary edition or `"stable"` in any other build. |
 | `safeMode` | Always `false` while your module runs, since safe mode loads no modules. |
 
 App state never contains Roblox session cookies, and accounts don't carry widget data. Account

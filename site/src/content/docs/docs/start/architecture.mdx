@@ -14,6 +14,40 @@ processes, and React owns rendering and interaction. This page explains that spl
 boundaries it creates, how a request moves between the halves, the startup order, and what each
 source module is for.
 
+## Editions
+
+One codebase builds three separate apps, chosen at build time:
+
+| | Toolblox | Toolblox Sparrow | Toolblox Canary |
+| --- | --- | --- | --- |
+| What it is | The full app, with the account manager | Multi Roblox and widgets, without accounts | The development build of the full app, never released |
+| Edition ID | `toolblox` | `sparrow` | `canary` |
+| Tauri overlay | None | `tauri.sparrow.conf.json` | `tauri.canary.conf.json` |
+| Cargo feature | None | `sparrow` | `canary` |
+| Vite mode | Default | `sparrow` | `canary` |
+| Identifier | `com.bakedaleska.toolblox` | `com.bakedaleska.toolblox.sparrow` | `com.bakedaleska.toolblox.canary` |
+| Data folder name | `Toolblox` | `Toolblox Sparrow` | `Toolblox Canary` |
+| Accounts, settings, and theme | `Toolblox` folder | `Toolblox Sparrow` folder, without accounts | `Toolblox` folder |
+| Credential service | `Toolblox` | None | `Toolblox` |
+| Update manifest | `stable.json` | `sparrow.json` | None |
+
+The Tauri overlay is the only switch. Passing it with `--config` sets the product name, identifier,
+executable name, icons, Cargo feature, and Vite mode, so the Rust host and the interface can't
+disagree about which app they are. Each half reads its edition from one file:
+[`src-tauri/src/edition.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/edition.rs)
+and [`src/edition.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/edition.ts).
+
+The identifier, data folder, executable, launch-at-login entry, and single-instance lock all differ,
+so the apps can be installed and open side by side. Canary shares Toolblox's accounts, sessions,
+settings, and theme, and keeps its own widgets and logs.
+
+**The account manager is compiled out of Sparrow.** With the `sparrow` feature, the
+`account_commands`, `auto_rejoin`, `credentials`, `login`, and `roblox` modules are left out of the
+binary, which removes every account, player, and place command. The account screens are left out of
+the interface bundle. Sparrow never makes
+a request to Roblox's web services. Everything on this page about sessions, sign-in, and joining
+applies to Toolblox and Canary only. Enabling `sparrow` and `canary` together is a compile error.
+
 ## Two halves
 
 ```text
@@ -21,7 +55,7 @@ source module is for.
 │                                                                                   │
 │  WebView: main window (label "main")         Rust host (toolblox_lib)             │
 │  ─────────────────────────────────           ─────────────────────────            │
-│  React + TypeScript + Vite                   Tauri commands  (app_commands.rs)    │
+│  React + TypeScript + Vite                   Tauri commands  (*_commands.rs)      │
 │  App shell, screens, shared UI               Storage: settings.json, accounts.json│
 │  Widget host (module widgets)     ── IPC ──▶ Credentials: OS keychain             │
 │  Sandboxed iframes (iframe widgets)          Roblox web APIs over HTTPS           │
@@ -45,11 +79,11 @@ Concretely, Rust is responsible for:
 
 - **Persistence.** Settings and accounts are JSON files written atomically under one lock.
 - **Credentials.** Roblox sessions live in Windows Credential Manager or the macOS login
-  Keychain.
+  Keychain. Sparrow has none.
 - **Network calls.** Every HTTP request, to Roblox, to the update manifest, to the widget
   catalogue, or on behalf of a widget, goes through one `reqwest` client built in `run()` with
-  `https_only(true)`, redirects disabled, a 20-second timeout, and a `Toolblox/<version>` user
-  agent.
+  `https_only(true)`, redirects disabled, a 20-second timeout, and a user agent of the edition's
+  name and version, such as `Toolblox/<version>`. Sparrow makes no requests to Roblox.
 - **Roblox launch behavior.** Join tickets are requested and `roblox-player:` launch URIs are
   built and opened in Rust.
 - **Processes.** Widget sidecar processes and the Windows multi-instance helper are started and
@@ -62,7 +96,7 @@ Concretely, Rust is responsible for:
 ### What React owns
 
 The interface in [`src`](https://github.com/BakedAleska/Toolblox/tree/main/src) renders the
-startup screen, the sidebar, the Dashboard, Accounts, Widgets, and Settings screens, dialogs and
+startup screen, the sidebar, the Dashboard (**Home** in Sparrow), Accounts, Widgets, and Settings screens, dialogs and
 toasts, and the widget host that loads module widgets and frames iframe widgets. It holds no
 secrets and no durable state of its own beyond two per-device conveniences in `localStorage`:
 the sidebar width (`toolblox-sidebar-width`) and, in demo builds, an updater preview scenario in
@@ -161,7 +195,7 @@ for one account, end to end.
    │  call("join_accounts", { accountIds, placeId })
    │    demo build?  → mutate sample data, return
    │    otherwise    → invoke() over Tauri IPC
-   ▼  ─────────────────────────────────────────────▶ app_commands::join_accounts
+   ▼  ─────────────────────────────────────────────▶ account_commands::join_accounts
                                                      │ validates input, parses place ID
                                                      ▼
                                                    join_account_ids
@@ -196,8 +230,9 @@ The pieces involved:
   demo function against sample data instead. See [Development setup](/docs/start/development/)
   for demo mode.
 - **Tauri commands** are `#[tauri::command]` functions registered with
-  `tauri::generate_handler!` in `lib.rs`. Most live in `app_commands.rs`; the three startup
-  commands live in `startup.rs`. Each receives the shared `Runtime` through `State<'_, Runtime>`.
+  `tauri::generate_handler!` in `lib.rs`. Commands for accounts, players, and places live in
+  `account_commands.rs`, which Sparrow doesn't have, and the three startup commands in `startup.rs`.
+  The rest live in `app_commands.rs`. Each receives the shared `Runtime` through `State<'_, Runtime>`.
 - **Errors** are plain strings. Commands map internal errors through `command_error` into
   user-facing messages that state what failed and end with a recovery question, such as
   `"No place is set to join. Can you set one on the Accounts page?"`.
@@ -214,7 +249,7 @@ command shares:
 | Field | Purpose |
 | --- | --- |
 | `storage` | `Storage` rooted at the data folder |
-| `credentials` | `OsCredentialStore` |
+| `credentials` | `OsCredentialStore`. Not in Sparrow. |
 | `client` | The shared HTTPS-only `reqwest::Client` |
 | `widgets_root` | `<data folder>/widgets` |
 | `catalogue`, `catalogue_error` | The verified widget catalogue, or why it couldn't load |
@@ -239,8 +274,9 @@ The main interface never renders until the update gate says it can. The order, f
    startup line records the version, build type, platform, and safe mode.
 3. **Runtime.** `Storage`, `OsCredentialStore`, the HTTP client, and the process manager are
    built into `Runtime`, which Tauri manages alongside `LifecycleState` and `StartupState`.
-4. **Tray and window.** The tray is installed with **Open Toolblox** and **Quit**. A close handler decides whether closing hides to the tray or exits. The main
-   window (created hidden in `tauri.conf.json`) is shown.
+4. **Tray and window.** The tray is installed with **Open Toolblox** (or the edition's name) and
+   **Quit**. A close handler decides whether closing hides to the tray or exits. The main window
+   (created hidden in `tauri.conf.json`) gets the edition's name as its title and is shown.
 5. **Update gate.** `startup::run` is spawned. In release builds it downloads the signed update
    manifest, verifies it, and either marks startup `Ready` or installs the required update and
    restarts. Debug builds skip the check. When ready, `prepare_local_data` creates the widgets
@@ -250,7 +286,8 @@ The main interface never renders until the update gate says it can. The order, f
    the phase is `ready` does it call `get_app_state` and render the app.
 7. **Background services.** A second task waits until startup is `Ready`, then reconciles launch
    at login (release builds only), applies always on top, backfills missing profile names and
-   avatars, and finally runs the auto-rejoin monitor for the life of the app.
+   avatars, and finally runs the auto-rejoin monitor for the life of the app. Sparrow does neither
+   of the last two. On Windows, it starts the thread that keeps multi Roblox on instead.
 
 Startup fails closed: if the update check can't complete, the phase becomes `failed` and the app
 stays on the gate screen. See [Startup and updates](/docs/app/startup-and-updates/).
@@ -265,17 +302,25 @@ executable entry point. It calls `toolblox_lib::run()` and, in release builds, s
 GUI subsystem so no console window appears.
 
 **[`lib.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/lib.rs)** builds and
-runs the Tauri application: it resolves the data folder (`%LOCALAPPDATA%\Toolblox` on Windows,
-`~/Library/Application Support/Toolblox` on macOS, or `TOOLBLOX_DATA_DIR` in debug builds),
+runs the Tauri application: it resolves the data folder (named after the edition, in
+`%LOCALAPPDATA%` on Windows and `~/Library/Application Support` on macOS, or `TOOLBLOX_DATA_DIR` in
+debug builds),
 handles the safe mode marker, constructs `Runtime`, installs the tray and close handler, spawns
 startup and background tasks, registers every command, and stops widget processes on exit.
 
+**[`edition.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/edition.rs)** holds
+the edition's name, ID, and update channel, chosen by Cargo feature. See [Editions](#editions).
+
 **[`app_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/app_commands.rs)**
-is the command boundary. It defines `Runtime` and the frontend-safe DTOs, implements every
-interface command (state, settings, accounts, joining, sign-in, widgets, catalogue, logs), and
+is the command boundary. It defines `Runtime` and the frontend-safe DTOs, implements the interface
+commands every edition has (state, settings, Roblox clients, widgets, catalogue, themes, logs), and
 dispatches widget IPC methods (`accounts.list`, `widgetData.get/set`, `roblox.status`,
-`roblox.join`, `network.fetch`, `log.write`, and `process.spawn/send/poll/stop`). It also hosts
-`join_account_ids`, the shared join loop with ticket retries and backoff between launches.
+`roblox.join`, `network.fetch`, `log.write`, and `process.spawn/send/poll/stop`).
+
+**[`account_commands.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/account_commands.rs)**
+implements the commands for sign-in, accounts, players, places, and joining. It also hosts
+`join_account_ids`, the shared join loop with ticket retries and backoff between launches. Not in
+Sparrow.
 
 **[`startup.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/startup.rs)**
 runs the fail-closed update gate. It holds `StartupState` (`checking`, `installing`, `ready`,
@@ -300,29 +345,29 @@ defines the persisted types: `Settings` (with unknown fields preserved), `Stored
 
 **[`credentials.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/credentials.rs)**
 wraps the OS credential store through the `keyring` crate, using the native Windows and Apple
-backends.
+backends. Not in Sparrow.
 
 **[`login.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/login.rs)** opens
 the isolated Roblox sign-in window, polls its cookies after each page load for a secure,
 HTTP-only `.ROBLOSECURITY` cookie on a Roblox domain, validates it, clears browsing data, stores
-the session, and reports `Complete`, `Failed`, or `Cancelled`.
+the session, and reports `Complete`, `Failed`, or `Cancelled`. Not in Sparrow.
 
 **[`roblox.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/roblox.rs)**
 implements the Roblox HTTP flows: authenticated and public profiles with avatar headshots,
 presence, game names, place-to-universe lookup, join tickets, and strict `roblox-player:` launch
-URI construction. It also parses place IDs from links.
+URI construction. It also parses place IDs from links. Not in Sparrow.
 
 **[`auto_rejoin.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/auto_rejoin.rs)**
 is the presence monitor. It polls every 10 seconds (every 3 seconds within a minute of a launch)
 while auto-rejoin or disconnect notifications are on, sends notifications when an account leaves a
 game, rejoins it if enabled, and pauses auto-rejoin for an account that drops again within 45
-seconds of a rejoin.
+seconds of a rejoin. Not in Sparrow.
 
 **[`multi_instance.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/multi_instance.rs)**
-lets several Roblox clients run at once. On Windows, before each launch it lists
-`RobloxPlayerBeta.exe` processes with `tasklist.exe` and passes new process IDs to the bundled
-helper, which closes their singleton handles. On macOS, it removes the `/RobloxPlayerUniq`
-semaphore name and starts `RobloxPlayer` directly with the join URI.
+lets several Roblox clients run at once. On Windows, it holds Roblox's singleton name before each
+launch, and runs the bundled helper first when a running client owns it. In Sparrow, a thread keeps
+the name held between launches too. On macOS, it removes the `/RobloxPlayerUniq` semaphore name and
+starts `RobloxPlayer` directly, with a join URI when there is one.
 
 **[`lifecycle.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/lifecycle.rs)**
 owns window, tray, and single-instance behavior: the tray menu, the close decision (hide to tray
@@ -361,10 +406,11 @@ events for the widget to poll, and the first 200 stderr lines per start are logg
 | [`src/main.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/main.tsx) | Entry point. Logs uncaught errors and unhandled rejections through `writeLog`, then renders `<App />` in `StrictMode`. |
 | [`src/App.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/App.tsx) | The app shell: startup polling and `UpdaterGate`, app state loading and refresh, theme, hash routing, the resizable sidebar, the safe mode banner, toasts, the place and confirm dialogs, screen replacement, and widget pages and settings. |
 | [`src/bridge.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/bridge.ts) | Typed wrappers for every Tauri command, plus the demo-mode implementation on sample data. |
+| [`src/edition.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/edition.ts) | The edition's ID, name, logo, and whether it has the account manager, from the Vite mode. The mode is a build-time constant, so screens behind `hasAccounts` are dropped from Sparrow's bundle. |
 | [`src/types.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/types.ts) | TypeScript shapes of `AppState`, `Account`, `Settings`, `WidgetSummary`, `CatalogueEntry`, `StartupStatus`, and `AppRoute`, matching the Rust DTOs. |
 | [`src/shared.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/shared.tsx) | App-level building blocks: `Screen`, `Panel`, `SectionTitle`, `IconButton`, `Spinner`, `Avatar`, `SwitchRow`, `ChoiceRow`, `StatTile`, `EmptyState`, `WidgetFrame`, and the `ScreenProps` type. |
 | [`src/logic.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/logic.ts) | Pure helpers: account names, relative times, sorting, place ID parsing, and sidebar width rules. Tested in `logic.test.ts`. |
-| [`src/screens/`](https://github.com/BakedAleska/Toolblox/tree/main/src/screens) | `Dashboard`, `Accounts`, `Widgets`, and `Settings` screens. |
+| [`src/screens/`](https://github.com/BakedAleska/Toolblox/tree/main/src/screens) | `Dashboard`, `Accounts`, `Widgets`, and `Settings` screens, and `Home`, Sparrow's first page. |
 | [`src/widgets/host.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/widgets/host.tsx) | The module widget host: the registry of screens, pages, settings pages, and slots; `createApi`; module loading and unloading; `WidgetBoundary` and `WidgetSlot`. |
 | [`src/components/ui/`](https://github.com/BakedAleska/Toolblox/tree/main/src/components/ui) | shadcn/ui components on Base UI, in the `base-nova` style. |
 | [`src/index.css`](https://github.com/BakedAleska/Toolblox/blob/main/src/index.css) | Tailwind CSS entry and theme tokens for light and dark modes. |

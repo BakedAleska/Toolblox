@@ -2,9 +2,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App, { PopoutApp } from "./App";
 import { describeError, popoutWidgetId, writeLog } from "./bridge";
+import { edition } from "./edition";
 import { CrashScreen, ErrorBoundary, showEmergencyFallback } from "./ErrorBoundary";
 
 const root = document.getElementById("root") as HTMLElement;
+
+document.title = edition.name;
+document.querySelector<HTMLLinkElement>("link[rel=icon]")!.href = edition.logo;
 
 /** Errors that reach the window are logged, and an empty window gets a reload prompt. */
 window.addEventListener("error", (event) => {

@@ -3,6 +3,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { version } from "../package.json";
+import { edition, hasAccounts } from "./edition";
 import { accountsForGame, failureReport } from "./logic";
 import type { ShareMessage, ShareTransport } from "./widgets/share";
 import type { Account, AppState, CatalogueEntry, LogLevel, OnlineFriend, PlaceMatch, PlayerMatch, Relationship, Settings, SocialAction, StartupStatus, WidgetSummary } from "./types";
@@ -18,11 +19,12 @@ const demoEntry = (id: string, name: string, description: string, version: strin
 /** Sample data for the browser build and `npm run demo`. It never touches real accounts or files. */
 const demoState: AppState = {
   version,
-  channel: "canary",
+  edition: edition.id,
+  channel: edition.id === "canary" ? "canary" : "stable",
   platform: "windows",
-  widgetsPath: "C:\\Users\\you\\AppData\\Roaming\\Toolblox\\widgets",
-  logsPath: "C:\\Users\\you\\AppData\\Local\\Toolblox\\logs",
-  accounts: [
+  widgetsPath: `C:\\Users\\you\\AppData\\Roaming\\${edition.name}\\widgets`,
+  logsPath: `C:\\Users\\you\\AppData\\Local\\${edition.name}\\logs`,
+  accounts: hasAccounts ? [
     demoAccount(101, "builderman_alt", "Builder", { presence: "playing", gameName: "Pet Simulator 99", gamePlaceId: 8737899170, lastPlayedAt: minutesAgo(4), lastPlaceId: "8737899170", notes: "Main farming account" }),
     demoAccount(102, "crossroads_fan", "Crossroads Fan", { presence: "playing", gamePlaceId: 1818, lastPlayedAt: minutesAgo(38), lastPlaceId: "1818" }),
     demoAccount(103, "tradebot_03", "tradebot_03", { presence: "warning", sessionExpired: true, lastPlayedAt: minutesAgo(60 * 5), notes: "Trading alt" }),
@@ -31,7 +33,7 @@ const demoState: AppState = {
     demoAccount(106, "grinder_alt_7", "Grinder", { presence: "warning", lastPlayedAt: minutesAgo(60 * 9) }),
     demoAccount(107, "event_runner", "Event Runner", { lastPlayedAt: minutesAgo(60 * 24 * 6) }),
     demoAccount(108, "quiet_collector", "Collector", { lastPlayedAt: minutesAgo(60 * 24 * 12) }),
-  ],
+  ] : [],
   installedWidgets: [
     demoWidget("trade-tracker", "Trade Tracker", "Logs trades per account and shows value changes over time.", { version: "1.2.0", permissions: ["accounts.read.basic", "widgetData.read", "widgetData.write"], hasSettings: true }),
     demoWidget("server-hopper", "Server Hopper", "Finds a new server and moves selected accounts to it.", { version: "2.1.0", availableVersion: "2.2.0", permissions: ["accounts.read.basic", "roblox.status"], availablePermissions: ["accounts.read.basic", "roblox.status", "roblox.join"] }),
@@ -80,11 +82,31 @@ const demoState: AppState = {
   ],
 };
 
-/** `?showcase` limits the sample data to shipped features for the website preview. The accounts
- * are Roblox developers with their real user IDs, each with their best-known game, in a fixed
- * order. */
-if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("showcase")) {
-  demoState.channel = "stable";
+/** `?showcase`, for the website preview: whether to limit the sample data to shipped features. */
+const showcase = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("showcase");
+
+/** Sample data for an app without the account manager. The showcase has only published widgets. */
+if (!hasAccounts) {
+  demoState.recentPlaces = [];
+  demoState.widgetErrors = [];
+  Object.assign(demoState.settings, { multiInstance: true, groups: [], tags: [], notes: [] });
+  const autoclicker = demoWidget("autoclicker", "Autoclicker", "Clicks at a set rate while turned on with keybinds, and shows an indicator on screen.", { version: "1.20.4", permissions: ["process.spawn"] });
+  const rogueLineage = demoEntry("rogue_lineage", "Rogue Lineage", "Shows mana as a percentage, counts down skill cooldowns, and automates snap training and blacksmithing.", "1.5.1", ["process.spawn"]);
+  demoState.installedWidgets = showcase ? [autoclicker] : [
+    autoclicker,
+    demoWidget("price-checker", "Price Checker", "Looks up item values from a community price list.", { version: "2.4.0", availableVersion: "2.5.0", permissions: ["network.fetch"], availablePermissions: ["network.fetch"] }),
+    demoWidget("raid-timer", "Raid Timer", "Counts down to the next raid and plays a sound when it starts.", { enabled: false }),
+  ];
+  demoState.catalogue = showcase ? [rogueLineage] : [
+    rogueLineage,
+    demoEntry("quest-planner", "Quest Planner", "Tracks daily quests in one checklist.", "1.3.0"),
+    demoEntry("fps-unlocker", "FPS Unlocker", "Raises the Roblox frame rate cap using a bundled helper.", "3.0.1", ["process.spawn"]),
+  ];
+}
+
+/** The accounts in the showcase are Roblox developers with their real user IDs, each with their
+ * best-known game, in a fixed order. */
+if (hasAccounts && showcase) {
   const places = [
     { placeId: "4924922222", name: "Brookhaven 🏡RP" },
     { placeId: "1537690962", name: "Bee Swarm Simulator" },
@@ -135,12 +157,14 @@ const demoSocial: Record<SocialAction, Partial<Relationship>> = {
 };
 
 let demoTheme = "";
+/** Open Roblox clients in the sample data. */
+let demoClients = 3;
 
 /** Saves the demo theme as a download, standing in for the Downloads folder. */
 const downloadDemoTheme = () => {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([demoTheme], { type: "text/css" }));
-  link.download = "Toolblox theme.css";
+  link.download = `${edition.name} theme.css`;
   link.click();
   URL.revokeObjectURL(link.href);
   return link.download;
@@ -191,12 +215,14 @@ const demoStartupStatus = (): StartupStatus => {
 };
 
 const demoLog = [
-  `2026-09-24T18:02:11.412Z INFO  toolblox: Toolblox ${version} (debug) starting on windows x86_64`,
+  `2026-09-24T18:02:11.412Z INFO  toolblox: ${edition.name} ${version} (debug) starting on windows x86_64`,
   "2026-09-24T18:02:11.530Z DEBUG startup: Debug build: the update check is skipped",
-  "2026-09-24T18:04:37.020Z INFO  app_commands: Joining place 8737899170 as account 101",
-  "2026-09-24T18:09:52.781Z INFO  auto_rejoin: Account 101 left its game",
-  "2026-09-24T18:09:53.104Z INFO  auto_rejoin: Auto-rejoined account 101",
-  "2026-09-24T18:12:40.655Z WARN  widget:trade_tracker: Request network.fetch failed: The widget network request failed. Is the connection working?",
+  ...hasAccounts ? [
+    "2026-09-24T18:04:37.020Z INFO  app_commands: Joining place 8737899170 as account 101",
+    "2026-09-24T18:09:52.781Z INFO  auto_rejoin: Account 101 left its game",
+    "2026-09-24T18:09:53.104Z INFO  auto_rejoin: Auto-rejoined account 101",
+  ] : [],
+  `2026-09-24T18:12:40.655Z WARN  widget:${hasAccounts ? "trade_tracker" : "price_checker"}: Request network.fetch failed: The widget network request failed. Is the connection working?`,
 ];
 
 /** Formats an error with its stack when there is one. */
@@ -215,14 +241,8 @@ async function call<T>(command: string, args: Record<string, unknown>, demo: () 
   catch (error) { void writeLog("warn", `Command ${command} failed: ${describeError(error)}`); throw error; }
 }
 
-export const bridge = {
-  /** Whether this launch is the first since an update. Only the first call returns true. */
-  takeUpdated: () => call<boolean>("take_updated", {}, () => false),
-  startupStatus: () => call<StartupStatus>("startup_status", {}, demoStartupStatus),
-  retryStartupUpdate: () => call<void>("retry_startup_update", {}, () => writeScenario("update")),
-  quitStartup: () => call<void>("quit_startup", {}, () => { sessionStorage.removeItem(scenarioKey); window.location.reload(); }),
-  getAppState: () => call<AppState>("get_app_state", {}, () => demoState),
-
+/** The account manager's commands. An app without it leaves them out of its bundle, and calls none of them. */
+const accountBridge = {
   /** Opens the Roblox sign-in. With `expectedAccountId`, only that account is accepted. */
   beginRobloxLogin: (expectedAccountId?: number) =>
     call<Account>("begin_roblox_login", { expectedAccountId: expectedAccountId ?? null }, () => {
@@ -267,12 +287,6 @@ export const bridge = {
         account.gamePlaceId = Number(account.lastPlaceId);
         account.gameName = demoState.recentPlaces.find((place) => place.placeId === account.lastPlaceId)?.name;
       }
-    }),
-
-  saveSettings: (settings: Settings) =>
-    call<void>("save_settings", { settings }, () => {
-      if (settings.placeId && settings.placeId !== demoState.settings.placeId) rememberDemoPlace(settings.placeId);
-      demoState.settings = copy(settings);
     }),
 
   placeExists: (placeId: string) => call<boolean>("place_exists", { placeId }, () => true),
@@ -331,6 +345,23 @@ export const bridge = {
       const account = demoState.accounts.find(({ id }) => id === accountId);
       if (account && !game) account.pinned = pinned;
       else if (account && game) account.pinnedGames = [...(account.pinnedGames ?? []).filter((id) => id !== game), ...pinned ? [game] : []];
+    }),
+};
+
+export const bridge = {
+  /** Whether this launch is the first since an update. Only the first call returns true. */
+  takeUpdated: () => call<boolean>("take_updated", {}, () => false),
+  startupStatus: () => call<StartupStatus>("startup_status", {}, demoStartupStatus),
+  retryStartupUpdate: () => call<void>("retry_startup_update", {}, () => writeScenario("update")),
+  quitStartup: () => call<void>("quit_startup", {}, () => { sessionStorage.removeItem(scenarioKey); window.location.reload(); }),
+  getAppState: () => call<AppState>("get_app_state", {}, () => demoState),
+
+  ...(hasAccounts ? accountBridge : {}) as typeof accountBridge,
+
+  saveSettings: (settings: Settings) =>
+    call<void>("save_settings", { settings }, () => {
+      if (settings.placeId && settings.placeId !== demoState.settings.placeId) rememberDemoPlace(settings.placeId);
+      demoState.settings = copy(settings);
     }),
 
   installWidget: (entry: CatalogueEntry) =>
@@ -409,7 +440,11 @@ export const bridge = {
   openLogFolder: () => call<void>("open_log_folder", {}, () => undefined),
   openDataFolder: () => call<void>("open_data_folder", {}, () => undefined),
   /** Closes every running Roblox client, force-closing any that don't respond, and returns how many were running. */
-  closeAllClients: () => call<number>("close_all_clients", {}, () => 0),
+  closeAllClients: () => call<number>("close_all_clients", {}, () => { const open = demoClients; demoClients = 0; return open; }),
+  /** The number of running Roblox clients. */
+  robloxClientCount: () => call<number>("roblox_client_count", {}, () => demoClients),
+  /** Opens one more Roblox client, signed in as Roblox itself remembers. */
+  openRobloxClient: () => call<void>("open_roblox_client", {}, () => { demoClients += 1; }),
   writeLog,
   /** The custom theme CSS. */
   getTheme: () => call<string>("get_theme", {}, () => demoTheme),

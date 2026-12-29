@@ -4,9 +4,15 @@
 //! everything that touches secrets, the network, the file system, or other processes. The React
 //! interface receives display data and opaque IDs only.
 //!
+//! The same code builds several [`edition`]s. Toolblox Sparrow leaves out the account manager:
+//! [`account_commands`], [`auto_rejoin`], [`credentials`], [`login`], and [`roblox`] aren't
+//! compiled into it.
+//!
 //! # Modules
 //!
+//! - [`edition`]: the name and identity of the app being built.
 //! - [`app_commands`]: the Tauri commands the interface calls, and the shared [`Runtime`].
+//! - [`account_commands`]: the commands for accounts, players, and places.
 //! - [`startup`] and [`update`]: the fail-closed update gate that runs before the app opens.
 //! - [`storage`] and [`models`]: validated, atomic JSON persistence for settings and accounts.
 //! - [`credentials`]: Roblox sessions in Windows Credential Manager or the macOS Keychain.
@@ -22,19 +28,28 @@
 //!
 //! # Data
 //!
-//! Data lives in the Toolblox data folder: `%LOCALAPPDATA%\Toolblox` on Windows and
+//! Data lives in a folder named after the edition, such as `%LOCALAPPDATA%\Toolblox` on Windows and
 //! `~/Library/Application Support/Toolblox` on macOS.
 
 #![allow(rustdoc::private_intra_doc_links)]
 
+#[macro_use]
+mod edition;
+
+#[cfg(not(feature = "sparrow"))]
+mod account_commands;
 mod app_commands;
+#[cfg(not(feature = "sparrow"))]
 mod auto_rejoin;
+#[cfg(not(feature = "sparrow"))]
 mod credentials;
 mod lifecycle;
+#[cfg(not(feature = "sparrow"))]
 mod login;
 mod logs;
 mod models;
 mod multi_instance;
+#[cfg(not(feature = "sparrow"))]
 mod roblox;
 mod roblox_process;
 mod startup;
@@ -53,11 +68,12 @@ use app_commands::Runtime;
 use lifecycle::LifecycleState;
 use tauri::Manager;
 
-/// Returns the Toolblox data folder.
+/// Returns the data folder called `name`: the edition's own, or [`edition::STORE`].
 ///
-/// This is `%LOCALAPPDATA%\Toolblox` on Windows and `~/Library/Application Support/Toolblox` on
-/// macOS. Debug builds use `TOOLBLOX_DATA_DIR` instead when it's set.
-fn toolblox_data_root() -> Result<PathBuf, std::io::Error> {
+/// For Toolblox, both are `%LOCALAPPDATA%\Toolblox` on Windows and
+/// `~/Library/Application Support/Toolblox` on macOS. Debug builds use `TOOLBLOX_DATA_DIR` instead
+/// when it's set.
+fn toolblox_data_root(name: &str) -> Result<PathBuf, std::io::Error> {
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("TOOLBLOX_DATA_DIR") {
         return Ok(PathBuf::from(path));
@@ -75,10 +91,13 @@ fn toolblox_data_root() -> Result<PathBuf, std::io::Error> {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
-    base.map(|path| path.join("Toolblox")).ok_or_else(|| {
+    base.map(|path| path.join(name)).ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            "Toolblox couldn't locate its data folder. Is the user profile available?",
+            concat!(
+                app_name!(),
+                " couldn't locate its data folder. Is the user profile available?"
+            ),
         )
     })
 }
@@ -150,7 +169,7 @@ pub fn run() {
                 None,
             ))?;
 
-            let data_root = toolblox_data_root()?;
+            let data_root = toolblox_data_root(edition::NAME)?;
             let moved = move_beta_data(&data_root);
             let widgets_root = data_root.join("widgets");
             let safe_mode = take_safe_mode(
@@ -159,7 +178,8 @@ pub fn run() {
             );
             let _ = logs::init(&data_root.join("logs"));
             log::info!(
-                "Toolblox {} ({}) starting on {} {}{}",
+                "{} {} ({}) starting on {} {}{}",
+                edition::NAME,
                 env!("CARGO_PKG_VERSION"),
                 if cfg!(debug_assertions) {
                     "debug"
@@ -173,7 +193,7 @@ pub fn run() {
             if let Err(error) = moved {
                 log::error!("Moving data from the 0.2.0 beta folder failed: {error}");
             }
-            let storage = Arc::new(storage::Storage::new(data_root.clone()));
+            let storage = Arc::new(storage::Storage::new(toolblox_data_root(edition::STORE)?));
             let updated = semver::Version::parse(env!("CARGO_PKG_VERSION"))
                 .map_err(|error| error.to_string())
                 .and_then(|version| {
@@ -182,24 +202,27 @@ pub fn run() {
                         .map_err(|error| error.to_string())
                 })
                 .unwrap_or_else(|error| {
-                    log::error!("Recording the Toolblox version failed: {error}");
+                    log::error!("Recording the app version failed: {error}");
                     false
                 });
             if let Err(error) = storage.move_to_games() {
                 log::error!("Moving pins, destinations, and groups to their game failed: {error}");
             }
+            #[cfg(not(feature = "sparrow"))]
             let credentials = Arc::new(credentials::OsCredentialStore);
             let client = reqwest::Client::builder()
                 .https_only(true)
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(20))
-                .user_agent(concat!("Toolblox/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!(app_name!(), "/", env!("CARGO_PKG_VERSION")))
                 .build()?;
             let processes = Arc::new(Mutex::new(widget_process::WidgetProcessManager::default()));
             let runtime = Runtime {
                 storage,
+                #[cfg(not(feature = "sparrow"))]
                 credentials,
                 client,
+                data_root,
                 widgets_root,
                 catalogue: Mutex::new(None),
                 catalogue_error: Mutex::new(None),
@@ -212,8 +235,11 @@ pub fn run() {
                         .join("resources/multi-instance/multi_instance_helper.exe"),
                 ),
                 cleared_roblox_pids: Mutex::new(Default::default()),
+                #[cfg(not(feature = "sparrow"))]
                 expired_sessions: Mutex::new(Default::default()),
+                #[cfg(not(feature = "sparrow"))]
                 join_generation: Default::default(),
+                #[cfg(not(feature = "sparrow"))]
                 cancelled_joins: Mutex::new(Default::default()),
                 safe_mode,
                 updated: updated.into(),
@@ -278,6 +304,7 @@ pub fn run() {
             }
 
             if let Some(window) = app.get_webview_window(lifecycle::MAIN_WINDOW_LABEL) {
+                window.set_title(edition::NAME)?;
                 window.show()?;
                 lifecycle::apply_pending_activation(app.handle(), &lifecycle_state)?;
             }
@@ -293,11 +320,8 @@ pub fn run() {
                     if let Ok(settings) = runtime.storage.load_settings() {
                         let autostart = services_app.autolaunch();
                         if autostart.is_enabled().ok() != Some(settings.open_on_launch) {
-                            let _ = if settings.open_on_launch {
-                                autostart.enable()
-                            } else {
-                                autostart.disable()
-                            };
+                            let _ =
+                                lifecycle::set_autostart(&services_app, settings.open_on_launch);
                         }
                     }
                 }
@@ -312,27 +336,44 @@ pub fn run() {
                 {
                     let _ = window.set_always_on_top(true);
                 }
-                app_commands::backfill_profiles(&services_app.state::<Runtime>()).await;
-                app_commands::check_sessions(&services_app.state::<Runtime>()).await;
-                auto_rejoin::run(services_app).await;
+                #[cfg(all(windows, feature = "sparrow"))]
+                app_commands::keep_multi_instance(services_app);
+                #[cfg(not(feature = "sparrow"))]
+                {
+                    account_commands::backfill_profiles(&services_app.state::<Runtime>()).await;
+                    account_commands::check_sessions(&services_app.state::<Runtime>()).await;
+                    auto_rejoin::run(services_app).await;
+                }
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             app_commands::get_app_state,
             app_commands::take_updated,
-            app_commands::begin_roblox_login,
-            app_commands::update_account_notes,
-            app_commands::set_account_place,
-            app_commands::set_account_pinned,
-            app_commands::place_exists,
-            app_commands::search_places,
-            app_commands::get_online_friends,
-            app_commands::search_players,
-            app_commands::get_relationship,
-            app_commands::change_relationship,
-            app_commands::open_roblox_profile,
-            app_commands::forget_recent_place,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::begin_roblox_login,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::update_account_notes,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::set_account_place,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::set_account_pinned,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::place_exists,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::search_places,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::get_online_friends,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::search_players,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::get_relationship,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::change_relationship,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::open_roblox_profile,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::forget_recent_place,
             app_commands::get_widget_store,
             app_commands::set_widget_store,
             app_commands::restart_app,
@@ -340,9 +381,12 @@ pub fn run() {
             app_commands::set_mini_window,
             app_commands::start_window_drag,
             app_commands::show_notification,
-            app_commands::remove_account,
-            app_commands::join_accounts,
-            app_commands::cancel_join,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::remove_account,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::join_accounts,
+            #[cfg(not(feature = "sparrow"))]
+            account_commands::cancel_join,
             app_commands::save_settings,
             app_commands::install_widget,
             app_commands::set_widget_enabled,
@@ -358,6 +402,8 @@ pub fn run() {
             app_commands::open_log_folder,
             app_commands::open_data_folder,
             app_commands::close_all_clients,
+            app_commands::open_roblox_client,
+            app_commands::roblox_client_count,
             app_commands::write_log,
             app_commands::get_theme,
             app_commands::save_theme,
@@ -368,7 +414,7 @@ pub fn run() {
             startup::quit_startup,
         ])
         .build(tauri::generate_context!())
-        .expect("Toolblox couldn't start")
+        .expect(concat!(app_name!(), " couldn't start"))
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             if matches!(event, tauri::RunEvent::Reopen { .. }) {
@@ -381,7 +427,7 @@ pub fn run() {
                 if let Ok(mut processes) = app.state::<Runtime>().processes.lock() {
                     processes.stop_all();
                 }
-                log::info!("Toolblox exited");
+                log::info!("{} exited", edition::NAME);
                 log::logger().flush();
             }
         });

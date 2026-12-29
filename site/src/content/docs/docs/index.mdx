@@ -7,8 +7,9 @@ sidebar:
 
 import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Toolblox is a desktop app for managing and launching Roblox accounts. It's built with
-[Tauri 2](https://tauri.app/): a Rust host owns every privileged operation, and a React,
+Toolblox is a desktop app for running several Roblox clients, managing and launching Roblox
+accounts, and adding widgets. Toolblox Sparrow is a smaller app built from the same code, without the
+account manager. Both are built with [Tauri 2](https://tauri.app/): a Rust host owns every privileged operation, and a React,
 TypeScript, and Vite interface renders the window. Windows is the primary platform and macOS is
 supported. The source is public under the MIT license at
 [github.com/BakedAleska/Toolblox](https://github.com/BakedAleska/Toolblox).
@@ -17,6 +18,11 @@ The core app is deliberately small. It signs accounts in through Roblox's own lo
 their sessions in the operating system's credential store, launches Roblox with a chosen account
 and place, shows which accounts are in game, and can rejoin accounts that disconnect. Everything
 game-specific is meant to live in **widgets**: community packages that extend or reshape the app.
+
+These pages describe Toolblox, and say where Sparrow differs. The
+[editions section](/docs/start/architecture/#editions) lists every difference. Widgets run in both
+apps, so read [Widgets without accounts](/docs/widgets/reference/host-api/#widgets-without-accounts)
+before relying on the account list.
 
 ## Who these docs are for
 

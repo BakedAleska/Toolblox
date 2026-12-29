@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Toolblox Canary",
+  "identifier": "com.bakedaleska.toolblox.canary",
+  "mainBinaryName": "toolblox-canary",
+  "build": {
+    "features": [
+      "canary"
+    ],
+    "beforeDevCommand": "npm run dev -- --mode canary",
+    "beforeBuildCommand": "npm run build -- --mode canary"
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "icon": [
+      "icons/canary/32x32.png",
+      "icons/canary/128x128.png",
+      "icons/canary/128x128@2x.png",
+      "icons/canary/icon.icns",
+      "icons/canary/icon.ico"
+    ]
+  }
+}

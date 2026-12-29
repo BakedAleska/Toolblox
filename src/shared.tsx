@@ -49,6 +49,16 @@ export type NextJoin = { target: string; name: string };
 
 export type ConfirmRequest = { title: string; message: string; action: string; danger?: boolean; scale?: ModalScale; run: () => Promise<void> };
 
+/** Asks to close every Roblox client, reports how many closed, then runs `after`. */
+export const confirmCloseAllClients = ({ confirm, done }: Pick<ScreenProps, "confirm" | "done">, after?: () => void) => confirm({
+  title: "Close all clients?", message: "Unsaved progress in every open Roblox client is lost.", action: "Close all", danger: true,
+  run: async () => {
+    const count = await bridge.closeAllClients();
+    done(count ? `Closed ${count} ${count === 1 ? "client" : "clients"}.` : "No Roblox clients are running.");
+    after?.();
+  },
+});
+
 /** Shared callbacks every screen receives from the app shell. */
 export type ScreenProps = {
   state: AppState;

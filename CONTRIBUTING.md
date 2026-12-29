@@ -12,6 +12,10 @@ authentication tickets, updater keys, or unrestricted filesystem and process acc
 tests when a parser, migration, persistence path, updater decision, archive boundary, or permission
 rule changes.
 
+Say which editions a change affects: Toolblox, Toolblox Sparrow, or both. Sparrow is built without
+the account manager, so code that needs an account or a Roblox session must be left out of it, and
+both feature sets must pass Clippy and the tests.
+
 Document every Rust function, type, and constant with a plain `///` comment; the API docs are
 generated from them. Follow the verification commands in the README. Windows and macOS must remain supported even when
 a change is developed on only one platform.

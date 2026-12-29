@@ -6,10 +6,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { accountName, currentGame, inGame, isNote, listEntries, relativeTime, sortAccounts } from "@/logic";
-import { AccountCard, AccountName, Avatar, Hint, IconButton, Panel, Screen, SectionTitle, Spinner, WidgetFrame, failure, placeLabel, presenceLabel, type ScreenProps } from "@/shared";
+import { AccountCard, AccountName, Avatar, Hint, IconButton, Panel, Screen, SectionTitle, Spinner, failure, placeLabel, presenceLabel, type ScreenProps } from "@/shared";
 import { showAccountMenu } from "@/screens/Accounts";
 import type { Account, AppRoute, OnlineFriend } from "@/types";
-import { FromWidget, WidgetSlot } from "@/widgets/host";
+import { WidgetSections, WidgetSlot } from "@/widgets/host";
 import { GroupCard } from "@/screens/Groups";
 import { NoteCard } from "@/screens/Notes";
 
@@ -82,7 +82,6 @@ export function Dashboard({ state, navigate, notify, join, joining, cancelJoin, 
   const { accounts, settings, installedWidgets } = state;
   const [hero] = sortAccounts(accounts, "last_played");
   const pinned = sortAccounts(listEntries(accounts, settings), settings.sortOrder).filter((entry) => entry.pinned);
-  const enabledWidgets = installedWidgets.filter(({ enabled }) => enabled);
   const place = hero?.placeId || settings.placeId;
   const pinnedGroups = inGame(settings.groups ?? [], currentGame(settings.placeId)).filter(({ pinned: isPinned }) => isPinned);
   const [pinnedGrid, moreBelow] = useMoreBelow(pinned.length + pinnedGroups.length > 0);
@@ -205,12 +204,6 @@ export function Dashboard({ state, navigate, notify, join, joining, cancelJoin, 
       </button></Hint>)}
     </div>}
 
-    <WidgetSlot name="dashboard.sections" props={{}} wrap={(children) => <div className="flex flex-col gap-4">{children}</div>} />
-
-    {enabledWidgets.filter((widget) => widget.hasDashboardTile).map((widget) => <section key={widget.id} className="flex flex-col gap-2">
-      <SectionTitle><span className="inline-flex items-center gap-2">{widget.name}<FromWidget name={widget.name} /></span></SectionTitle>
-      <WidgetFrame widget={widget} surface="dashboard" title={`${widget.name} dashboard`} />
-    </section>)}
-
+    <WidgetSections state={state} />
   </Screen>;
 }

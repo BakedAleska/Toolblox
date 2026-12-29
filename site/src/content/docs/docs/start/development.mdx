@@ -28,16 +28,29 @@ npm install
 
 ## Running the app
 
-There are three ways to run the interface, each defined in
+Each command is defined in
 [`package.json`](https://github.com/BakedAleska/Toolblox/blob/main/package.json).
 
 | Command | What runs | Data |
 | --- | --- | --- |
-| `npm run tauri dev` | The full app: a debug build of the Rust host and the Vite dev server with hot reload | Real data folder, real Roblox sign-in and joins |
+| `npm run app` | The full app as Toolblox Canary: a debug build of the Rust host and the Vite dev server with hot reload | Toolblox's accounts, sessions, settings, and theme, with Canary's own widgets and logs |
+| `npm run app:sparrow` | Toolblox Sparrow, the same way | Sparrow's data folder, shared with an installed Sparrow |
 | `npm run demo` | The full app with `tauri.demo.conf.json`, which starts Vite in `demo` mode | Sample data in the interface |
 | `npm run dev` | Only the Vite dev server at `http://localhost:1420`, opened in a normal browser | Sample data |
 
-### `npm run tauri dev`
+Two more commands build an edition and install it on this Windows PC as its own app: `npm run canary`
+and `npm run sparrow`. See [Installing a local build](#installing-a-local-build).
+
+### `npm run app` and `npm run app:sparrow`
+
+Both run `tauri dev` with an [edition's](/docs/start/architecture/#editions) overlay:
+`tauri.canary.conf.json` or `tauri.sparrow.conf.json`. The overlay sets the app's name, identifier,
+icons, Cargo feature, and Vite mode.
+
+<Aside type="caution" title="Don't run tauri dev without an overlay">
+Without one, `npm run tauri dev` runs as Toolblox, and reads and writes the accounts and settings of
+the Toolblox installed on the device.
+</Aside>
 
 The Tauri CLI first runs `beforeDevCommand` (`npm run dev`) to start Vite on port 1420, then builds
 and launches the debug Rust binary pointed at `http://localhost:1420`. Vite uses `strictPort`, so
@@ -45,43 +58,56 @@ the command fails if another process holds port 1420. Interface changes hot-relo
 trigger a rebuild and restart. Vite ignores `src-tauri` when watching, so Rust edits don't cause
 interface reloads.
 
-Debug builds behave differently from installed releases in several deliberate ways:
+Debug builds behave differently from installed releases in several deliberate ways, whichever edition
+they are:
 
 | Behavior | Debug build | Release build |
 | --- | --- | --- |
 | Startup update check | Skipped; startup goes straight to `ready` after preparing local data | Required; fails closed |
-| Data folder | `TOOLBLOX_DATA_DIR` when set, otherwise the normal folder | The normal folder |
+| Data folder | `TOOLBLOX_DATA_DIR` when set, otherwise the edition's folder | The edition's folder |
 | Widget catalogue | The repository's `widgets/` and `examples/` folders, unless `TOOLBLOX_CATALOGUE_URL` was set at compile time | Downloaded and verified |
 | Unpacked widgets | Loaded without install metadata | Rejected: "missing install metadata" |
 | Log level for Toolblox and widget records | `Debug` and up | `Info` and up |
 | Launch at login | Not reconciled with settings at startup | Reconciled |
-| Version shown in the window's corner | `v<version>-canary` | `v<version>` |
 | Console window on Windows | Present under `tauri dev`; none in builds from `tauri build --debug`, including `npm run canary` | None |
 
-<Aside type="caution" title="Development builds use your real accounts by default">
-Without `TOOLBLOX_DATA_DIR`, a debug build reads and writes the same data folder as an installed
-copy of Toolblox. Set it to keep development data separate:
+Canary is an edition, not another name for a debug build. A debug build of Sparrow is still Sparrow,
+and reports `channel: "stable"`. Only the Canary edition reports `canary`, and shows
+`v<version>-canary` in the window's corner. Canary has no update manifest, so it never updates
+itself.
+
+Each edition has its own data folder and credential service, so `npm run app` doesn't touch the
+accounts of an installed Toolblox. To use another folder for one run, set `TOOLBLOX_DATA_DIR`:
 
 <Tabs>
   <TabItem label="PowerShell">
     ```powershell
     $env:TOOLBLOX_DATA_DIR = "$PWD\.devdata"
-    npm run tauri dev
+    npm run app
     ```
   </TabItem>
   <TabItem label="bash or zsh">
     ```sh
-    TOOLBLOX_DATA_DIR="$PWD/.devdata" npm run tauri dev
+    TOOLBLOX_DATA_DIR="$PWD/.devdata" npm run app
     ```
   </TabItem>
 </Tabs>
 
-`TOOLBLOX_DATA_DIR` replaces the `Toolblox` folder itself, so data goes in
-`$TOOLBLOX_DATA_DIR`. It has no effect on sessions: the credential store is shared by every
-build on the device, keyed only by account ID. Signing in an account in a development build
-replaces that account's session for the installed app too, and removing an account deletes its
-session for every build.
-</Aside>
+`TOOLBLOX_DATA_DIR` replaces the edition's folder itself, so data goes in `$TOOLBLOX_DATA_DIR`. It
+has no effect on sessions: Toolblox and Canary share one credential service, keyed by account ID.
+Signing in to an account under `npm run app` replaces that account's session for the installed
+Toolblox and Canary too, and removing an account deletes its session for all of them.
+
+### Installing a local build
+
+On Windows, `npm run canary` and `npm run sparrow` build the working tree as a debug build of that
+edition and install it as its own app, beside any other edition. The first run uses the edition's
+installer. Later runs replace the program in its folder, and the new build opens the next time the
+app starts. Neither changes an installed Toolblox.
+
+These builds never update themselves, so run the command again after each change. `npm run sparrow`
+replaces a released Sparrow on the same PC and keeps its data. Running `Toolblox-Sparrow-Setup.exe`
+returns to the released version.
 
 ### `npm run demo`
 
@@ -131,7 +157,9 @@ npm test             # vitest run (src/**/*.test.ts)
 cd src-tauri
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+cargo clippy --all-targets --features sparrow -- -D warnings
 cargo test
+cargo test --features sparrow
 ```
 
 What each covers:
@@ -142,7 +170,8 @@ What each covers:
   [`src/logic.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/logic.ts), theme editing,
   changelog parsing, toasts, values shared between widgets, and the rule that styles use theme tokens.
 - **`cargo fmt --check`** and **`cargo clippy --all-targets -- -D warnings`** enforce formatting
-  and treat every lint as an error, tests included.
+  and treat every lint as an error, tests included. The runs with `--features sparrow` check the app
+  without the account manager, where code only accounts use would otherwise be reported as unused.
 - **`cargo test`** runs the unit tests embedded in the Rust modules. Security-sensitive logic is
   tested there: update decisions in `update.rs`, redaction and rotation in `logs.rs`, manifest and
   archive validation in `widgets.rs`, message authorization in `widget_ipc.rs`, process handling in
@@ -173,11 +202,13 @@ catalogue entry, or install record. This is how widgets are built and tested.
 
 <Steps>
 
-1. Start a development build with `npm run tauri dev`, optionally with `TOOLBLOX_DATA_DIR` set.
+1. Start a development build with `npm run app`, optionally with `TOOLBLOX_DATA_DIR` set. Use
+   `npm run app:sparrow` to see the widget in an app without accounts.
 
 2. Open the widgets folder. **Open app folder** in the header of Settings > About opens the data
-   folder that holds it. It's `<data folder>/widgets`, which is `%LOCALAPPDATA%\Toolblox\widgets` on Windows and
-   `~/Library/Application Support/Toolblox/widgets` on macOS unless `TOOLBLOX_DATA_DIR` is
+   folder that holds it. It's `<data folder>/widgets`, which for `npm run app` is
+   `%LOCALAPPDATA%\Toolblox Canary\widgets` on Windows and
+   `~/Library/Application Support/Toolblox Canary/widgets` on macOS unless `TOOLBLOX_DATA_DIR` is
    set. Toolblox creates the folder during startup.
 
 3. Create a folder inside it named exactly after the widget's `id`, with a `widget.json`:
@@ -251,7 +282,7 @@ There are three ways to enter it:
 
 | Method | How |
 | --- | --- |
-| Command line | Start the executable with `--safe-mode`, for example `src-tauri/target/debug/toolblox --safe-mode` after a dev build. |
+| Command line | Start the executable with `--safe-mode`. |
 | Command | `restart_app` with `safeMode: true`, which `bridge.restartApp(true)` calls. |
 | Marker file | Create an empty `safe-mode-next-launch` file in the data folder. |
 
@@ -264,7 +295,7 @@ With the Tauri CLI, arguments after a second `--` go to the app, so a dev sessio
 safe mode with:
 
 ```sh
-npx tauri dev -- -- --safe-mode
+npx tauri dev --config src-tauri/tauri.canary.conf.json -- -- --safe-mode
 ```
 
 In safe mode:
@@ -284,16 +315,17 @@ Installed widgets still appear in the Widgets screen, so they can be disabled or
 
 The data folder is resolved by `toolblox_data_root` in `lib.rs`:
 
-| Platform | Data folder |
-| --- | --- |
-| Windows | `%LOCALAPPDATA%\Toolblox` |
-| macOS | `~/Library/Application Support/Toolblox` |
-| Debug build with `TOOLBLOX_DATA_DIR` | `$TOOLBLOX_DATA_DIR` |
+| Edition | Windows | macOS |
+| --- | --- | --- |
+| Toolblox | `%LOCALAPPDATA%\Toolblox` | `~/Library/Application Support/Toolblox` |
+| Toolblox Sparrow | `%LOCALAPPDATA%\Toolblox Sparrow` | `~/Library/Application Support/Toolblox Sparrow` |
+| Toolblox Canary | `%LOCALAPPDATA%\Toolblox Canary` | `~/Library/Application Support/Toolblox Canary` |
+| Debug build with `TOOLBLOX_DATA_DIR` | `$TOOLBLOX_DATA_DIR` | `$TOOLBLOX_DATA_DIR` |
 
 | Path under the data folder | Contents |
 | --- | --- |
-| `settings.json` | `Settings`, including disabled widgets and each widget's `storage` value |
-| `accounts.json` | `StoredAccount` records, including per-account `widgetData` |
+| `settings.json` | In Toolblox's folder for Canary. `Settings`, including disabled widgets and each widget's `storage` value |
+| `accounts.json` | In Toolblox's folder for Canary. `StoredAccount` records, including per-account `widgetData`. Not in Sparrow. |
 | `widgets/<id>/` | Installed and unpacked widgets |
 | `logs/toolblox.log` | The current log, with `toolblox.log.1` to `.3` as older files |
 | `highest-update-version` | Rollback protection for the update gate (release builds) |
@@ -304,8 +336,8 @@ defaults and an empty list. Both are written atomically through a temporary file
 every load and save.
 
 Sessions are not in the data folder. They're in Windows Credential Manager or the macOS login
-Keychain, under the service `Toolblox` with one entry per account named `account-<id>`.
-Uninstalling keeps the data folder.
+Keychain, under the service `Toolblox` with one entry per account named
+`account-<id>`. Sparrow stores no sessions. Uninstalling keeps the data folder.
 
 ### The log
 
@@ -317,7 +349,7 @@ line per record in the form:
 ```
 
 ```text
-2026-09-24T18:04:37.020Z INFO  app_commands: Joining place 8737899170 as account 101
+2026-09-24T18:04:37.020Z INFO  account_commands: Joining place 8737899170 as account 101
 2026-09-24T18:12:40.655Z WARN  widget:trade_tracker: Request network.fetch failed: The widget network request failed. Is the connection working?
 ```
 

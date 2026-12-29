@@ -40,6 +40,11 @@ and [`src-tauri/src/widget_process.rs`](https://github.com/BakedAleska/Toolblox/
 Module sessions hold every permission. Frame sessions hold the permissions in the widget's
 manifest. See [Permissions](/docs/widgets/reference/permissions/).
 
+Every method exists in Toolblox Sparrow, which has no accounts. There, `accounts.list` returns `[]`,
+`roblox.status` returns `{}`, `widgetData.get` and `widgetData.set` fail because no account is found,
+and `roblox.join` fails. The other methods work the same. See
+[Widgets without accounts](/docs/widgets/reference/host-api/#widgets-without-accounts).
+
 ## Envelope
 
 ### Request
@@ -212,7 +217,7 @@ session Roblox accepts. The session itself never leaves Rust.
 
 - **Errors:** `No signed-in account could check Roblox status. Can you sign in again?` when no
   account has a usable session (including when there are no accounts), or a Roblox network or
-  response error.
+  response error. Sparrow returns `{}` instead.
 
 ### `roblox.join`
 
@@ -235,7 +240,8 @@ account's last play.
   `No place is set to join. Can you set one on the Accounts page?`,
   `Roblox couldn't be opened. Is Roblox installed?`,
   and Roblox, credential, place, and multi-instance errors. A failure stops the batch; accounts
-  before it have already launched.
+  before it have already launched. In Sparrow it always fails with
+  `The join couldn't start because it needs Toolblox's account manager. Is Toolblox installed?`
 
 The [review rules](/docs/widgets/publishing/review/) reject widgets that play or act in a game
 without the user. Join only in response to a user action or a schedule the user set up.
@@ -256,7 +262,8 @@ if (status === 200) render(JSON.parse(body));
 Behaviour and limits:
 
 - The request is always a `GET` with no request body and no widget-supplied headers. The
-  `User-Agent` is `Toolblox/<version>`.
+  `User-Agent` is the app's name and version, such as `Toolblox/<version>` or
+  `Toolblox Sparrow/<version>`.
 - The URL must use `https` and must not contain a username or password.
 - Redirects aren't followed. A `3xx` response comes back as its status and body.
 - Any HTTP status is a success at the IPC level. Check `status` yourself.

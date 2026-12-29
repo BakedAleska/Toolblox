@@ -3,7 +3,7 @@
 # debug build, signs the app with the "Toolblox Development" certificate when this Mac has one, so
 # the app keeps one code identity across rebuilds and Keychain's "Always Allow" lasts. Release
 # builds and Macs without the certificate are unchanged. Create it with
-# `scripts/dev-certificate.sh`.
+# `scripts/dev-certificate.sh`. Each edition is signed as its own app.
 set -eu
 cargo "$@"
 [ "${1-}" = build ] || exit 0
@@ -16,4 +16,6 @@ fi
 target_dir="${CARGO_TARGET_DIR:-target}"
 triple=$(printf '%s\n' "$@" | awk 'previous == "--target" { print; exit } { previous = $0 }')
 binary="$target_dir/${triple:+$triple/}debug/toolblox"
-codesign --force --sign "$identity" --identifier com.bakedaleska.toolblox "$binary"
+edition=
+case " $* " in *" --features "*canary*) edition=.canary ;; *" --features "*sparrow*) edition=.sparrow ;; esac
+codesign --force --sign "$identity" --identifier "com.bakedaleska.toolblox$edition" "$binary"

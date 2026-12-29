@@ -47,20 +47,33 @@ fn hold_name(name: &str) -> Option<usize> {
     (!handle.is_null()).then_some(handle as usize)
 }
 
-/// Lets the next Roblox client open alongside running ones.
-///
-/// Holds Roblox's singleton name as a mutex, so clients started afterwards can't create the
-/// shared event and never signal or wait on each other. When a client already owns the event,
-/// the helper closes the handle of each process not yet in `cleared`, once, and the name is
-/// held after that. `cleared` drops IDs that have exited. Does nothing outside Windows.
+/// Lets the next Roblox client open alongside running ones. Only a missing or failing helper is an
+/// error; a name that still can't be held is logged, and the next client may replace a running one.
 pub fn clear_new_roblox_instances(
     helper: Option<&Path>,
     cleared: &mut HashSet<u32>,
 ) -> Result<(), String> {
+    if !hold_roblox_singleton(helper, cleared)? {
+        log::warn!("Roblox's single-instance name couldn't be held after clearing it");
+    }
+    Ok(())
+}
+
+/// Holds Roblox's singleton name and returns whether it's held.
+///
+/// The name is held as a mutex, so clients started afterwards can't create the shared event and
+/// never signal or wait on each other. Several editions can hold it at once, each with its own
+/// handle, and it stays taken until the last one lets go. When a client already owns the event,
+/// the helper closes the handle of each process not yet in `cleared`, once, and the name is
+/// held after that. `cleared` drops IDs that have exited. Does nothing outside Windows.
+pub fn hold_roblox_singleton(
+    helper: Option<&Path>,
+    cleared: &mut HashSet<u32>,
+) -> Result<bool, String> {
     #[cfg(not(windows))]
     {
         let _ = (helper, cleared);
-        Ok(())
+        Ok(true)
     }
     #[cfg(windows)]
     {
@@ -68,21 +81,23 @@ pub fn clear_new_roblox_instances(
             .lock()
             .map_err(|_| "The multi-instance state is busy. Can you try again?".to_string())?;
         if *held != 0 {
-            return Ok(());
+            return Ok(true);
         }
         if let Some(handle) = hold_name(ROBLOX_SINGLETON) {
             *held = handle;
-            return Ok(());
+            return Ok(true);
         }
         close_singleton_handles(helper, cleared)?;
         match hold_name(ROBLOX_SINGLETON) {
-            Some(handle) => *held = handle,
+            Some(handle) => {
+                *held = handle;
+                Ok(true)
+            }
             None => {
-                log::warn!("Roblox's single-instance name couldn't be held after clearing it");
                 cleared.clear();
+                Ok(false)
             }
         }
-        Ok(())
     }
 }
 
@@ -99,6 +114,73 @@ pub fn release_roblox_singleton() {
     }
 }
 
+/// First wait after a failed attempt to hold the singleton name.
+#[cfg(all(windows, feature = "sparrow"))]
+const FIRST_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
+/// Longest wait between attempts to hold the singleton name.
+#[cfg(all(windows, feature = "sparrow"))]
+const MAX_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// How long the keeper waits after `failures` failed attempts in a row. `None`, when the name is
+/// held or the setting is off, waits until the setting changes.
+#[cfg(all(windows, feature = "sparrow"))]
+fn retry_delay(failures: u32) -> Option<std::time::Duration> {
+    let doublings = failures.checked_sub(1)?;
+    Some((FIRST_RETRY * 2u32.pow(doublings.min(8))).min(MAX_RETRY))
+}
+
+/// The thread started by [`keep_roblox_singleton`].
+#[cfg(all(windows, feature = "sparrow"))]
+static KEEPER: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+/// Starts a thread that holds the singleton name while `enabled` returns `true` and releases it
+/// otherwise. `hold` makes one attempt and returns whether the name is held. Failed attempts are
+/// retried and only the first in a row is logged. The thread sleeps while there's nothing to do;
+/// [`wake_keeper`] makes it check `enabled` again.
+#[cfg(all(windows, feature = "sparrow"))]
+pub fn keep_roblox_singleton(
+    enabled: impl Fn() -> bool + Send + 'static,
+    hold: impl Fn() -> Result<bool, String> + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let _ = KEEPER.set(std::thread::current());
+        let mut failures = 0u32;
+        loop {
+            let error = if !enabled() {
+                release_roblox_singleton();
+                None
+            } else {
+                match hold() {
+                    Ok(true) => None,
+                    Ok(false) => Some("a running client still owns the name".to_string()),
+                    Err(error) => Some(error),
+                }
+            };
+            failures = match error {
+                None => 0,
+                Some(error) => {
+                    if failures == 0 {
+                        log::warn!("Multiple instances couldn't be enabled, retrying: {error}");
+                    }
+                    failures.saturating_add(1)
+                }
+            };
+            match retry_delay(failures) {
+                Some(delay) => std::thread::park_timeout(delay),
+                None => std::thread::park(),
+            }
+        }
+    });
+}
+
+/// Makes the keeper thread check the setting now.
+#[cfg(all(windows, feature = "sparrow"))]
+pub fn wake_keeper() {
+    if let Some(keeper) = KEEPER.get() {
+        keeper.unpark();
+    }
+}
+
 /// Runs the helper on Roblox processes not yet in `cleared`.
 #[cfg(windows)]
 fn close_singleton_handles(
@@ -106,7 +188,12 @@ fn close_singleton_handles(
     cleared: &mut HashSet<u32>,
 ) -> Result<(), String> {
     let helper = helper.filter(|path| path.is_file()).ok_or_else(|| {
-        "The multi-instance helper isn't installed. Can you reinstall Toolblox?".to_string()
+        concat!(
+            "The multi-instance helper isn't installed. Can you reinstall ",
+            app_name!(),
+            "?"
+        )
+        .to_string()
     })?;
     let running = crate::roblox_process::roblox_pids()?;
     cleared.retain(|pid| running.contains(pid));
@@ -162,15 +249,17 @@ fn find_roblox_player(application_dirs: &[PathBuf]) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// Builds the command that starts the player with a join URI, the same arguments Roblox's own
-/// launcher passes.
+/// Builds the command that starts the player. A join URI is passed with the same arguments Roblox's
+/// own launcher uses; without one, the player opens Roblox's home page.
 #[cfg(target_os = "macos")]
-fn player_command(player: &Path, uri: &str) -> Command {
+fn player_command(player: &Path, uri: Option<&str>) -> Command {
     use std::os::unix::process::CommandExt;
 
     let mut command = Command::new(player);
+    if let Some(uri) = uri {
+        command.args(["-protocolString", uri]);
+    }
     command
-        .args(["-protocolString", uri])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -178,12 +267,12 @@ fn player_command(player: &Path, uri: &str) -> Command {
     command
 }
 
-/// Starts a new Roblox client for a join URI alongside any running clients.
+/// Starts a new Roblox client alongside any running clients, for a join URI when given.
 ///
 /// Removes Roblox's single-instance semaphore name before and after starting the player, so
 /// neither a running client nor the new one blocks the next. The URI holds a one-time ticket, so
 /// it must not be logged. Only supported on macOS.
-pub fn open_new_roblox_instance(uri: &str) -> Result<(), String> {
+pub fn open_new_roblox_instance(uri: Option<&str>) -> Result<(), String> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = uri;
@@ -251,6 +340,7 @@ mod tests {
         let second = hold_name(&held).unwrap();
         assert!(create_event(&held).is_null());
         close(first as _);
+        assert!(create_event(&held).is_null());
         close(second as _);
         let event = create_event(&held);
         assert!(!event.is_null());
@@ -264,13 +354,35 @@ mod tests {
         close(hold_name(&taken).unwrap() as _);
     }
 
+    #[cfg(all(windows, feature = "sparrow"))]
+    #[test]
+    fn keeper_retries_less_often_and_only_while_the_name_is_not_held() {
+        let delays: Vec<_> = [0, 1, 2, 3, 4, 5, u32::MAX]
+            .map(|failures| retry_delay(failures).map(|delay| delay.as_secs()))
+            .into();
+        assert_eq!(
+            delays,
+            [
+                None,
+                Some(5),
+                Some(10),
+                Some(20),
+                Some(40),
+                Some(60),
+                Some(60)
+            ]
+        );
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn player_receives_the_uri_as_one_protocol_string_argument() {
         let uri = "roblox-player:1+launchmode:play+gameinfo:ticket +placelauncherurl:x";
-        let command = player_command(Path::new("/Applications/Roblox.app/x"), uri);
+        let command = player_command(Path::new("/Applications/Roblox.app/x"), Some(uri));
         let args: Vec<_> = command.get_args().collect();
         assert_eq!(args, ["-protocolString", uri]);
+        let home = player_command(Path::new("/Applications/Roblox.app/x"), None);
+        assert_eq!(home.get_args().count(), 0);
     }
 
     #[cfg(target_os = "macos")]

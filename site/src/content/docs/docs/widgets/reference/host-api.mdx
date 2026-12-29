@@ -266,17 +266,18 @@ modules load only after state arrives.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `version` | `string` | Toolblox version, such as `0.3.0-beta`. |
-| `channel` | `"stable" \| "canary"` | `canary` in development builds. |
+| `edition` | `"toolblox" \| "sparrow" \| "canary"` | Which app the widget is running in. Added in 0.5.5. See [Widgets without accounts](#widgets-without-accounts). |
+| `channel` | `"stable" \| "canary"` | `canary` in the Canary edition, which `npm run app` runs. Every other build, including a debug build of Sparrow, reports `stable`. Before 0.5.5, every debug build reported `canary`. |
 | `platform` | `"windows" \| "macos"` | The operating system. |
 | `widgetsPath` | `string` | Absolute path of the widgets folder. |
 | `logsPath` | `string` | Folder holding the log files, or empty when logging didn't start. |
-| `accounts` | `Account[]` | Saved accounts with presence. See below. |
+| `accounts` | `Account[]` | Saved accounts with presence. Always empty in Sparrow. See below. |
 | `installedWidgets` | `WidgetSummary[]` | Every readable installed widget. |
 | `widgetErrors` | `string[]` | One message per widget folder that failed to load. |
 | `catalogue` | `CatalogueEntry[]` | Catalogue widgets that aren't installed. |
 | `catalogueError` | `string \| undefined` | Why the catalogue failed to load. |
 | `settings` | `Settings` | The app's settings, without widget data. |
-| `recentPlaces` | `{ placeId, name? }[]` | Recently used places. |
+| `recentPlaces` | `{ placeId, name? }[]` | Recently used places. Always empty in Sparrow. |
 | `safeMode` | `boolean` | Whether this session runs without widgets. |
 | `popouts` | `string[]` | IDs of widgets open in their own window. |
 
@@ -297,6 +298,29 @@ The app reloads state every 60 seconds, when the window gains focus, and after m
 ```js
 const { accounts } = toolblox.getState();
 const inGame = accounts.filter((account) => account.presence === "playing").length;
+```
+
+#### Widgets without accounts
+
+Toolblox and Toolblox Sparrow install widgets from the same catalogue, and Sparrow has no account
+manager. A widget runs in both, so it has to work with an empty account list. That's also the state
+of a new Toolblox install.
+
+- **Show an empty state, not an error.** Check `accounts.length` rather than the edition, unless the
+  text depends on which app is running: Toolblox can suggest adding an account, and Sparrow can't.
+- **Don't send people to `/accounts` in Sparrow.** The page doesn't exist there, and contributions to
+  the `accounts.*` slots never render. The `dashboard.*` slots render on Sparrow's **Home** page.
+- **Expect joins to fail.** [`join`](#join) shows an error toast that says joining needs Toolblox, and
+  [`roblox.join`](/docs/widgets/reference/ipc/#robloxjoin) rejects with one.
+- **Say so in the description** when the widget has nothing to offer without accounts.
+
+`edition` is missing in versions before 0.5.5, which are always Toolblox, so compare against
+`"sparrow"` instead of `"toolblox"`:
+
+```js
+const { accounts, edition } = toolblox.getState();
+const text = edition === "sparrow" ? "This needs accounts, which only Toolblox has." : "Add an account to see it here.";
+if (!accounts.length) return h(ui.EmptyState, { icon, title: "No accounts", text });
 ```
 
 ### `useAppState()`
@@ -399,7 +423,8 @@ accounts has no place override, it opens the destination search page instead of 
 destination becomes the default, and the join has to be started again. With **Ask destination on each
 join** on, it opens that page first and joins the chosen destination. Otherwise it launches each
 account in turn and reloads state. Failures
-appear as a toast. It returns immediately and doesn't report the outcome.
+appear as a toast. It returns immediately and doesn't report the outcome. In Sparrow it launches
+nothing, and shows an error toast that says joining needs Toolblox.
 
 For a promise that settles when every launch finishes, with no prompt, use
 [`request("roblox.join", { accountIds })`](/docs/widgets/reference/ipc/#robloxjoin).
@@ -437,8 +462,9 @@ component. Returns a disposer.
 replaceScreen(screen: "dashboard" | "accounts" | "widgets", component: React.ComponentType): () => void
 ```
 
-Renders `component` instead of a core screen. `"dashboard"` is `/`, `"accounts"` is
-`/accounts`, and `"widgets"` is `/widgets`. Toolblox Settings can't be replaced, so a widget can
+Renders `component` instead of a core screen. `"dashboard"` is `/`, which is **Home** in Sparrow,
+`"accounts"` is `/accounts`, and `"widgets"` is `/widgets`. Sparrow has no Accounts screen, so
+replacing it there does nothing. Toolblox Settings can't be replaced, so a widget can
 never lock users out of safe mode controls, diagnostics, or updates.
 
 The replacement receives no props and replaces the whole screen, including its header, so render

@@ -1,8 +1,8 @@
 name: Release
 
-# Sets the version and changelog date, waits for CI to pass, builds and signs the Windows installer and the universal macOS app,
-# commits and tags the version, publishes the GitHub release, and deploys the update manifest that
-# moves installed apps to it.
+# Sets the version and changelog date, waits for CI to pass, builds and signs the Windows installer and the universal macOS app
+# of Toolblox and Toolblox Sparrow, commits and tags the version, publishes one GitHub release with both, and deploys the
+# update manifests that move installed apps to it.
 on:
   workflow_dispatch:
     inputs:
@@ -44,11 +44,22 @@ jobs:
     needs: check
     strategy:
       matrix:
+        platform: [windows, macos]
+        edition: [toolblox, sparrow]
         include:
-          - os: windows-latest
-            platform: windows
-          - os: macos-latest
-            platform: macos
+          - platform: windows
+            os: windows-latest
+          - platform: macos
+            os: macos-latest
+          - edition: toolblox
+            product: Toolblox
+            asset: Toolblox
+            channel: stable
+          - edition: sparrow
+            product: Toolblox Sparrow
+            asset: Toolblox-Sparrow
+            channel: sparrow
+            config: --config src-tauri/tauri.sparrow.conf.json
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -76,36 +87,42 @@ jobs:
       - name: Build
         run: |
           if [ "${{ matrix.platform }}" = macos ]; then
-            npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+            npm run tauri build -- --target universal-apple-darwin --bundles app,dmg ${{ matrix.config }}
           else
-            npm run tauri build -- --bundles nsis
+            npm run tauri build -- --bundles nsis ${{ matrix.config }}
           fi
         env:
-          TOOLBLOX_UPDATE_MANIFEST_URL: https://toolblox.dev/updates/stable.json
+          TOOLBLOX_UPDATE_MANIFEST_URL: https://toolblox.dev/updates/${{ matrix.channel }}.json
           TOOLBLOX_MANIFEST_PUBLIC_KEY: EuDCNgMRTr2hMG4/aNBJH2gFK/i6VAkQRlc1YFSlh1U=
           TOOLBLOX_CATALOGUE_URL: https://toolblox.dev/catalogue/v1.json
           TOOLBLOX_CATALOGUE_PUBLIC_KEY: SRsx1ZzYpQGnV6NhPa00Mt5I6xubH3DXuNdGOfbQSVE=
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Prepare assets
+        env:
+          PRODUCT: ${{ matrix.product }}
+          ASSET: ${{ matrix.asset }}
         run: |
           mkdir release
           if [ "${{ matrix.platform }}" = macos ]; then
             bundle=src-tauri/target/universal-apple-darwin/release/bundle
-            cp "$bundle/dmg/Toolblox_${VERSION}_universal.dmg" release/Toolblox.dmg
-            cp "$bundle/macos/Toolblox.app.tar.gz" release/Toolblox.app.tar.gz
-            cp "$bundle/macos/Toolblox.app.tar.gz.sig" release/Toolblox.app.tar.gz.sig
-            shasum -a 256 release/Toolblox.dmg
+            cp "$bundle/dmg/${PRODUCT}_${VERSION}_universal.dmg" "release/$ASSET.dmg"
+            cp "$bundle/macos/$PRODUCT.app.tar.gz" "release/$ASSET.app.tar.gz"
+            cp "$bundle/macos/$PRODUCT.app.tar.gz.sig" "release/$ASSET.app.tar.gz.sig"
+            shasum -a 256 "release/$ASSET.dmg"
           else
-            cp "src-tauri/target/release/bundle/nsis/Toolblox_${VERSION}_x64-setup.exe" release/Toolblox-Setup.exe
-            cp "src-tauri/target/release/bundle/nsis/Toolblox_${VERSION}_x64-setup.exe.sig" release/Toolblox-Setup.exe.sig
-            cp release/Toolblox-Setup.exe release/Toolblox-Update.exe
-            node scripts/third-party-notices.mjs release/THIRD-PARTY-NOTICES.txt
-            sha256sum release/Toolblox-Setup.exe
+            setup="src-tauri/target/release/bundle/nsis/${PRODUCT}_${VERSION}_x64-setup.exe"
+            cp "$setup" "release/$ASSET-Setup.exe"
+            cp "$setup.sig" "release/$ASSET-Setup.exe.sig"
+            cp "$setup" "release/$ASSET-Update.exe"
+            sha256sum "release/$ASSET-Setup.exe"
           fi
+      # One file covers both editions: Toolblox ships everything Sparrow does.
+      - if: matrix.platform == 'windows' && matrix.edition == 'toolblox'
+        run: node scripts/third-party-notices.mjs release/THIRD-PARTY-NOTICES.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Toolblox-${{ matrix.platform }}-${{ inputs.version }}
+          name: ${{ matrix.asset }}-${{ matrix.platform }}-${{ inputs.version }}
           path: release
 
   # CI runs at the same time as the build. Nothing is published unless it passes on this commit.
@@ -147,6 +164,14 @@ jobs:
           pattern: Toolblox-*-${{ inputs.version }}
           path: release
           merge-multiple: true
+      # Listing the checksums before the commit is pushed makes a missing file fail here, not after the tag exists.
+      - name: List the checksums
+        working-directory: release
+        run: |
+          for asset in Toolblox Toolblox-Sparrow; do
+            ls "$asset-Setup.exe.sig" "$asset.app.tar.gz.sig"
+            sha256sum "$asset-Setup.exe" "$asset-Update.exe" "$asset.dmg" "$asset.app.tar.gz" >> SHA256SUMS
+          done
       - name: Commit, tag, and publish
         run: |
           node scripts/set-version.mjs "$VERSION"
@@ -156,14 +181,8 @@ jobs:
           git commit -m "chore(release): $VERSION" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
           git tag "v$VERSION"
           git push origin HEAD:main "v$VERSION"
-          windows=$(sha256sum release/Toolblox-Setup.exe | cut -d' ' -f1)
-          macos=$(sha256sum release/Toolblox.dmg | cut -d' ' -f1)
-          node scripts/release-notes.mjs "$VERSION" "$windows" "$macos" > notes.md
-          (cd release && sha256sum Toolblox-Setup.exe Toolblox-Update.exe Toolblox.dmg Toolblox.app.tar.gz > SHA256SUMS)
-          gh release create "v$VERSION" --title "Toolblox ${VERSION/-/ }" --notes-file notes.md --latest \
-            release/Toolblox-Setup.exe release/Toolblox-Setup.exe.sig release/Toolblox-Update.exe \
-            release/Toolblox.dmg release/Toolblox.app.tar.gz release/Toolblox.app.tar.gz.sig \
-            release/THIRD-PARTY-NOTICES.txt release/SHA256SUMS
+          node scripts/release-notes.mjs "$VERSION" release/SHA256SUMS > notes.md
+          gh release create "v$VERSION" --title "Toolblox ${VERSION/-/ }" --notes-file notes.md --latest release/*
 
   pages:
     needs: release

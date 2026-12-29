@@ -108,6 +108,7 @@ pub enum ReleaseError {
 
 impl fmt::Display for ReleaseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let app = crate::edition::NAME;
         let message = match self {
             Self::BadSignature => {
                 "The update information couldn't be verified. Can you try again?".into()
@@ -116,13 +117,13 @@ impl fmt::Display for ReleaseError {
                 format!("The update information isn't valid ({reason}). Can you try again?")
             }
             Self::UnsupportedSchema(version) => format!(
-                "This updater can't read update format {version}. Would reinstalling Toolblox help?"
+                "This updater can't read update format {version}. Would reinstalling {app} help?"
             ),
             Self::WrongChannel { expected, found } => format!(
-                "The update channel is {found}, not {expected}. Would reinstalling Toolblox help?"
+                "The update channel is {found}, not {expected}. Would reinstalling {app} help?"
             ),
             Self::MissingTarget(target) => {
-                format!("No update is available for {target}. Would reinstalling Toolblox help?")
+                format!("No update is available for {target}. Would reinstalling {app} help?")
             }
             Self::NotYetValid => {
                 "The update information is dated in the future. Is the system clock correct?".into()

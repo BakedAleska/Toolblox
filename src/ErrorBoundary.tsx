@@ -2,6 +2,7 @@ import { Copy, FolderOpen, RotateCcw, ShieldAlert, TriangleAlert } from "lucide-
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { bridge, copyFailureReport, describeError } from "@/bridge";
+import { edition, homeTitle } from "@/edition";
 
 type BoundaryProps = {
   /** Names what failed in the log, such as `window` or a route. */
@@ -41,7 +42,7 @@ export function PageError({ error, reset, home }: { error: string; reset: () => 
     </div>
     <div className="flex flex-wrap justify-center gap-2">
       <Button variant="outline" size="sm" onClick={reset}><RotateCcw />Reload page</Button>
-      <Button variant="ghost" size="sm" onClick={home}>Go to Dashboard</Button>
+      <Button variant="ghost" size="sm" onClick={home}>Go to {homeTitle}</Button>
       <CopyLogsButton error={error} />
       <Button variant="ghost" size="sm" onClick={() => void bridge.openLogFolder()}><FolderOpen />Open log folder</Button>
     </div>
@@ -53,7 +54,7 @@ export function CrashScreen({ error }: { error: string }) {
   return <main className="flex h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground" role="alert">
     <TriangleAlert className="size-6 text-destructive" aria-hidden="true" />
     <div className="grid gap-1">
-      <h1 className="text-sm font-medium">Toolblox failed to load. Does reloading help?</h1>
+      <h1 className="text-sm font-medium">{edition.name} failed to load. Does reloading help?</h1>
       <p className="max-w-md text-xs break-words text-muted-foreground">{error}</p>
     </div>
     <div className="flex flex-wrap justify-center gap-2">
@@ -74,7 +75,7 @@ export function showEmergencyFallback(root: HTMLElement, error: unknown) {
   main.setAttribute("role", "alert");
   const title = document.createElement("p");
   title.className = "font-medium";
-  title.textContent = "Toolblox failed to load. Does reloading help?";
+  title.textContent = `${edition.name} failed to load. Does reloading help?`;
   const detail = document.createElement("p");
   detail.className = "max-w-md text-xs break-words text-muted-foreground";
   detail.textContent = error instanceof Error ? error.message : String(error);

@@ -18,6 +18,11 @@ shape what a widget can rely on: whether the app is still running when the windo
 when widget processes are stopped, how presence changes are detected, and where a widget's log
 lines end up.
 
+Every [edition](/docs/start/architecture/#editions) runs these services under its own name, tray icon,
+data folder, and single-instance lock, so several editions can run at once. Toolblox Sparrow has no
+profile backfill, presence monitor, or auto-rejoin, and on Windows it keeps
+[multiple instances](#sparrow-keeps-it-on) on by itself.
+
 <FileTree>
 - src-tauri/src/
   - lib.rs builder, plugins, setup, the post-startup services task, exit handling
@@ -44,9 +49,10 @@ lines end up.
 | Single-instance handler | Plugin registration | Process exit | Both |
 | Autostart reconciliation | After startup is ready (release only) | One shot | Both, with different backends |
 | Always on top | After startup is ready | One shot | Both |
-| Profile backfill | After startup is ready | One shot | Both |
-| Presence monitor (auto-rejoin, drop notifications) | After the above | Process exit | Both |
+| Profile backfill (not in Sparrow) | After startup is ready | One shot | Both |
+| Presence monitor (auto-rejoin, drop notifications; not in Sparrow) | After the above | Process exit | Both |
 | Multi-instance cleanup | Before each Roblox launch, when enabled | Per launch | Both |
+| Multi-instance keeper (Sparrow only) | After startup is ready | Process exit | Windows |
 
 ## Setup order
 
@@ -64,12 +70,16 @@ builds the Tauri app in this order:
    `~/Library/Application Support/Toolblox` (`TOOLBLOX_DATA_DIR` in debug builds). Widgets are
    in `widgets` and logs in `logs`.
 
+   Sparrow and Canary use folders named `Toolblox Sparrow` and `Toolblox Canary` instead. Canary
+   reads accounts, settings, and the theme from Toolblox's folder. A lock file there keeps the two
+   from losing each other's changes, and another lets only the first one opened run auto-rejoin.
+
 3. **Safe mode.** `take_safe_mode` decides whether this launch skips widgets (see
    [Safe mode](#safe-mode)).
 
 4. **Logging.** `logs::init(logs)` starts the file logger and the panic hook. The first record
-   is `Toolblox <version> (<debug|release>) starting on <os> <arch>`, with ` in safe mode`
-   appended when it applies.
+   is `Toolblox <version> (<debug|release>) starting on <os> <arch>`, with the edition's name and
+   with ` in safe mode` appended when it applies.
 
 5. **Runtime.** Storage, the OS credential store, the shared HTTP client, the widget process
    manager, the multi-instance helper path, and the safe-mode flag go into the `Runtime` state.
@@ -79,8 +89,8 @@ builds the Tauri app in this order:
 
 7. **Close handler.** A `CloseRequested` handler is attached to the main window.
 
-8. **Show.** The main window, created hidden (`visible: false` in `tauri.conf.json`), is shown,
-   and any activation request from a second launch that arrived earlier is applied.
+8. **Show.** The main window, created hidden (`visible: false` in `tauri.conf.json`), gets the
+   edition's name as its title and is shown, and any activation request from a second launch that arrived earlier is applied.
 
 9. **Startup and services tasks.** `startup::run` is spawned (the update gate described in
    [Startup and updates](/docs/app/startup-and-updates/)), and a second task waits for it to
@@ -97,8 +107,11 @@ every 250 ms) and then runs, in order:
 | --- | --- | --- |
 | Autostart | Release builds only: if the OS registration differs from the `openOnLaunch` setting, enable or disable it. Errors are ignored. | `lib.rs` |
 | Always on top | If `alwaysOnTop` is set, apply it to the main window. | `lib.rs` |
-| Profile backfill | For every account with no avatar URL, fetch the public profile and fill in name, display name, and avatar. Failures are logged per account. | `app_commands::backfill_profiles` |
+| Profile backfill | For every account with no avatar URL, fetch the public profile and fill in name, display name, and avatar. Failures are logged per account. | `account_commands::backfill_profiles` |
 | Presence monitor | Runs `auto_rejoin::run`, which loops until the process exits. | `auto_rejoin.rs` |
+
+In Sparrow, the last two are left out, and on Windows `app_commands::keep_multi_instance` runs
+instead.
 
 If startup never reaches `ready`, none of these run.
 
@@ -119,7 +132,8 @@ activation instead of dropping the request.
 
 ### Single instance
 
-`tauri_plugin_single_instance` keeps one Toolblox process per user. When a second copy starts, the
+`tauri_plugin_single_instance` keeps one process of each edition per user, keyed by the edition's
+identifier. Toolblox and Sparrow can therefore run together. When a second copy starts, the
 plugin's callback runs in the first process and calls `activate_or_defer`, bringing the existing
 window forward (including from the tray). The second process exits.
 
@@ -129,15 +143,15 @@ event; relaunching the app goes through the single-instance path instead.
 
 ### Tray menu
 
-`install_tray` creates one tray icon with ID `toolblox-tray`, tooltip `Toolblox`, and the app's
-default window icon. The menu doesn't open on left-click (`show_menu_on_left_click(false)`) and
+`install_tray` creates one tray icon with ID `toolblox-tray`, the edition's name as its tooltip, and
+the app's default window icon. The menu doesn't open on left-click (`show_menu_on_left_click(false)`) and
 there's no separate click handler, so the menu is the way in. On Windows the icon sits in the
 notification area; on macOS it's a menu bar item, and Settings words the **Run in background**
 description accordingly.
 
 | Item | ID | Action |
 | --- | --- | --- |
-| Open Toolblox | `toolblox-open` | `activate_or_defer`: restore and focus the main window. |
+| Open Toolblox, with the edition's name | `toolblox-open` | `activate_or_defer`: restore and focus the main window. |
 | Quit | `toolblox-quit` | Sets `quit_requested`, stops every widget process, then `app.exit(0)`. |
 
 If the tray can't be created, `setup` fails with "The tray icon couldn't open. Would turning off
@@ -204,7 +218,7 @@ Launch at login uses `tauri-plugin-autostart`.
 
 | Platform | Mechanism |
 | --- | --- |
-| Windows | A value named `Toolblox` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The NSIS uninstaller hook in `src-tauri/windows/installer-hooks.nsh` deletes that value on uninstall. |
+| Windows | A value named after the edition, such as `Toolblox`, under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The NSIS uninstaller hook in `src-tauri/windows/installer-hooks.nsh` deletes that value on uninstall. `lifecycle::set_autostart` saves the program's path again in quotes, because the plugin saves it without them and a path such as `...\Toolblox Sparrow\...` has a space. |
 | macOS | A LaunchAgent (`MacosLauncher::LaunchAgent`). |
 
 The setting is applied in two places:
@@ -223,7 +237,7 @@ The setting is applied in two places:
 
 [`auto_rejoin.rs`](https://github.com/BakedAleska/Toolblox/blob/main/src-tauri/src/auto_rejoin.rs)
 is a single long-running loop that watches Roblox presence for every saved account and reacts when
-an account leaves a game. It's **opt-in**: it does nothing unless **Auto-rejoin** (`autoRejoin`)
+an account leaves a game. Sparrow doesn't have it. It's **opt-in**: it does nothing unless **Auto-rejoin** (`autoRejoin`)
 or **Disconnect notifications** (`notifyOnDrop`) is turned on in Settings → Accounts →
 Disconnects. Both default to off.
 
@@ -314,9 +328,13 @@ Joins from the Accounts screen and from a widget's `roblox.join` IPC method both
 
 ## Multiple Roblox instances
 
-The Roblox client allows only one running copy. Toolblox's **Multiple instances** setting
-(Settings → Accounts → Joining) works around this with a small bundled native helper on Windows
-and a direct player launch on macOS.
+The Roblox client allows only one running copy. The **Multiple instances** setting works around this
+with a small bundled native helper on Windows and a direct player launch on macOS. It's under
+Settings → Accounts → Joining in Toolblox, where it's off by default. In Sparrow it's named **Multi
+Roblox**, it's on the Home page and under Settings → General → Roblox, and it's on by default.
+
+Both apps have an `open_roblox_client` command, which opens another client without a ticket or an
+account. It prepares the launch the same way as a join.
 
 ### How Roblox enforces one instance
 
@@ -329,7 +347,7 @@ normally.
 
 ### When it runs
 
-`join_account_ids` in `app_commands.rs` calls
+`join_account_ids` in `account_commands.rs` calls
 `multi_instance::clear_new_roblox_instances` for every account it launches, after the join ticket
 is obtained and before the `roblox-player:` URI is opened, whenever `multiInstance` is on. It
 first tries to hold `ROBLOX_singletonEvent` as a mutex for the rest of the session, which stops
@@ -359,6 +377,28 @@ event, and the mutex is taken right after:
 
 Any failure is logged as `Multiple instances couldn't be enabled: <error>` and stops the join for
 that account.
+
+Several editions can hold the name at once, each with its own handle. Roblox allows several clients
+until the last one lets go, so turning the setting off in one app doesn't limit Roblox to one client
+while another app still holds the name.
+
+### Sparrow keeps it on
+
+Toolblox prepares Roblox before each launch it makes. Sparrow's users also start clients from the
+Roblox website, so on Windows Sparrow holds the name for as long as `multiInstance` is on. After
+startup, `multi_instance::keep_roblox_singleton` starts one thread that:
+
+- holds the name while the setting is on, running the helper first when a client already owns it;
+- releases the name when the setting is turned off, so Roblox allows one client again;
+- tries again after 5 seconds when the name couldn't be held, doubling the wait up to 60 seconds, and
+  logs only the first failure in a row;
+- sleeps otherwise. `save_settings` and `open_roblox_client` wake it.
+
+The name is released when Sparrow quits, so Sparrow has to be open or running in the background for
+clients started elsewhere. The interface shows how many clients are open with `roblox_client_count`.
+
+macOS has no equivalent, because Launch Services hands every link from the Roblox website to the
+running client. There, extra clients are opened with **Open Roblox** in the app.
 
 ### The helper
 
@@ -405,7 +445,8 @@ instead of `opener::open`. `clear_new_roblox_instances` does nothing on macOS.
    can create its own.
 
 3. **Start the player** as `RobloxPlayer -protocolString <roblox-player: URI>`, the same arguments
-   Roblox's own launcher uses. It runs in its own process group with no inherited input or output,
+   Roblox's own launcher uses. `open_roblox_client` starts it without arguments, which opens Roblox's
+   home page. It runs in its own process group with no inherited input or output,
    and a thread waits on it so it doesn't linger as a zombie. Launch Services isn't involved, so
    `LSMultipleInstancesProhibited` doesn't apply.
 
@@ -438,6 +479,8 @@ who logged it.
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\Toolblox\logs\toolblox.log` |
 | macOS | `~/Library/Application Support/Toolblox/logs/toolblox.log` |
+
+Sparrow and Canary write their own `toolblox.log`, in the `logs` folder of their own data folders.
 
 Before each write, if the current file plus the new line would exceed 1 000 000 bytes, the logger
 deletes `toolblox.log.3`, renames `.2` to `.3` and `.1` to `.2`, renames the current file to
@@ -574,10 +617,11 @@ The message protocol, permissions, and limits are documented in the
 
 | Area | Windows | macOS |
 | --- | --- | --- |
-| Data and log folder | `%LOCALAPPDATA%\Toolblox` | `~/Library/Application Support/Toolblox` |
+| Data and log folder, named after the edition | `%LOCALAPPDATA%\Toolblox` | `~/Library/Application Support/Toolblox` |
 | Tray | Notification-area icon | Menu bar item |
 | Reactivation | Second launch through single instance | Second launch, or `RunEvent::Reopen` from the Dock |
-| Autostart | `HKCU\…\Run` value `Toolblox`, removed by the uninstaller | LaunchAgent |
+| Autostart | `HKCU\…\Run` value named after the edition, removed by the uninstaller | LaunchAgent |
 | Multiple instances | Bundled helper closes `ROBLOX_singletonEvent` handles | Removes the `/RobloxPlayerUniq` semaphore and starts the player directly |
+| Extra clients from the Roblox website | Work while Sparrow is running | Not supported |
 | Session storage used by auto-rejoin | Windows Credential Manager | macOS login Keychain |
 | Atomic file replace | `MoveFileExW` with write-through | `rename` |

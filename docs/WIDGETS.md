@@ -4,6 +4,24 @@ A widget is a ZIP package with a `widget.json` manifest. Toolblox installs only 
 its signed catalogue, and every catalogue widget passes marketplace review first. Development
 builds also load unpacked widget folders from the `widgets` folder in the data folder.
 
+## Editions
+
+Toolblox and Toolblox Sparrow share one catalogue and one widget contract. Sparrow has no account
+manager, so a widget must handle having no accounts:
+
+- `getState().edition` is `"toolblox"` or `"sparrow"`, or `"canary"` in the development build.
+  Versions before 0.5.5 don't have the field, and are always Toolblox.
+- In Sparrow, `accounts` and `recentPlaces` are always empty, and so are `accounts.list` and
+  `roblox.status`. `join` shows an error, and `roblox.join`, `widgetData.get`, and `widgetData.set`
+  fail.
+- Sparrow has no Accounts page, so contributions to the `accounts.*` slots don't render. The
+  `dashboard.*` slots, and `replaceScreen("dashboard", …)`, apply to its **Home** page.
+- `storage`, `share`, `log`, `network.fetch`, processes, pages, settings, and styles work the same.
+- Each app has its own installed widgets and widget data.
+
+Show an empty state rather than an error when `accounts` is empty: a new Toolblox install has none
+either. Say in the widget's description when it needs accounts.
+
 ## Module widgets
 
 A module widget declares `"module": "main.js"`. Toolblox imports that ES module into the app

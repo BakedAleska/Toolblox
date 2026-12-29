@@ -128,8 +128,12 @@ impl HighestSeenStore for FileHighestSeen {
     fn load(&self) -> Result<Option<Version>, String> {
         match fs::read_to_string(&self.0) {
             Ok(value) => Version::parse(value.trim()).map(Some).map_err(|_| {
-                "The saved update security state isn't valid. Would reinstalling Toolblox help?"
-                    .into()
+                concat!(
+                    "The saved update security state isn't valid. Would reinstalling ",
+                    app_name!(),
+                    " help?"
+                )
+                .into()
             }),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(
@@ -188,14 +192,37 @@ async fn run_inner(app: &AppHandle) -> Result<(), String> {
     {
         let endpoint = option_env!("TOOLBLOX_UPDATE_MANIFEST_URL")
             .filter(|value| value.starts_with("https://"))
-            .ok_or_else(|| "This build doesn't have a secure update endpoint. Would reinstalling Toolblox from the official release help?".to_string())?;
-        let manifest_key = option_env!("TOOLBLOX_MANIFEST_PUBLIC_KEY")
-            .ok_or_else(|| "This build doesn't have an update manifest key. Would reinstalling Toolblox from the official release help?".to_string())?;
-        let updater_key = option_env!("TOOLBLOX_UPDATER_PUBLIC_KEY")
-            .ok_or_else(|| "This build doesn't have an updater key. Would reinstalling Toolblox from the official release help?".to_string())?;
+            .ok_or_else(|| {
+                concat!(
+                    "This build doesn't have a secure update endpoint. Would reinstalling ",
+                    app_name!(),
+                    " from the official release help?"
+                )
+                .to_string()
+            })?;
+        let manifest_key = option_env!("TOOLBLOX_MANIFEST_PUBLIC_KEY").ok_or_else(|| {
+            concat!(
+                "This build doesn't have an update manifest key. Would reinstalling ",
+                app_name!(),
+                " from the official release help?"
+            )
+            .to_string()
+        })?;
+        let updater_key = option_env!("TOOLBLOX_UPDATER_PUBLIC_KEY").ok_or_else(|| {
+            concat!(
+                "This build doesn't have an updater key. Would reinstalling ",
+                app_name!(),
+                " from the official release help?"
+            )
+            .to_string()
+        })?;
         let runtime = app.state::<Runtime>();
         let manifest_response = runtime.client.get(endpoint).send().await.map_err(|_| {
-            "Toolblox couldn't check for updates. Is the connection working?".to_string()
+            concat!(
+                app_name!(),
+                " couldn't check for updates. Is the connection working?"
+            )
+            .to_string()
         })?;
         if !manifest_response.status().is_success() {
             return Err(format!(
@@ -236,7 +263,14 @@ async fn run_inner(app: &AppHandle) -> Result<(), String> {
         )
         .map_err(|error| error.to_string())?;
         let installed = Version::parse(env!("CARGO_PKG_VERSION")).map_err(|_| {
-            "This Toolblox version isn't valid. Would reinstalling Toolblox help?".to_string()
+            concat!(
+                "This ",
+                app_name!(),
+                " version isn't valid. Would reinstalling ",
+                app_name!(),
+                " help?"
+            )
+            .to_string()
         })?;
         let target = tauri_plugin_updater::target().ok_or_else(|| {
             "Updates aren't supported on this platform. Is this device running Windows or macOS?".to_string()
@@ -248,10 +282,10 @@ async fn run_inner(app: &AppHandle) -> Result<(), String> {
         let decision = crate::update::decide_and_record(
             &verified,
             &installed,
-            "stable",
+            crate::edition::CHANNEL,
             &target,
             now,
-            &FileHighestSeen(runtime.storage.root().join("highest-update-version")),
+            &FileHighestSeen(runtime.data_root.join("highest-update-version")),
         )
         .map_err(|error| error.to_string())?;
         match decision {
@@ -267,7 +301,12 @@ async fn run_inner(app: &AppHandle) -> Result<(), String> {
                     version: version.to_string(),
                 });
                 let endpoint = endpoint.parse().map_err(|_| {
-                    "The update endpoint isn't valid. Would reinstalling Toolblox help?".to_string()
+                    concat!(
+                        "The update endpoint isn't valid. Would reinstalling ",
+                        app_name!(),
+                        " help?"
+                    )
+                    .to_string()
                 })?;
                 let update = app
                     .updater_builder()
@@ -310,8 +349,13 @@ async fn run_inner(app: &AppHandle) -> Result<(), String> {
 
 /// Creates the widget folder. Development builds also add the example widget.
 fn prepare_local_data(runtime: &crate::app_commands::Runtime) -> Result<(), String> {
-    fs::create_dir_all(&runtime.widgets_root)
-        .map_err(|_| "Toolblox couldn't create the widget folder. Is it writable?".to_string())?;
+    fs::create_dir_all(&runtime.widgets_root).map_err(|_| {
+        concat!(
+            app_name!(),
+            " couldn't create the widget folder. Is it writable?"
+        )
+        .to_string()
+    })?;
     #[cfg(debug_assertions)]
     if let Err(error) = crate::widgets::add_example_widget(&runtime.widgets_root) {
         log::warn!("Example widget unavailable: {error}");

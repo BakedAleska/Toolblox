@@ -18,6 +18,18 @@ Only after the gate passes does the host create the widget folder and start the 
 [Background services](/docs/app/background-services/). Widgets therefore never run on an
 outdated or unverified build.
 
+Toolblox and Toolblox Sparrow run the same gate against their own manifests, so a release of one can
+never install the other:
+
+| Edition | Manifest | Channel |
+| --- | --- | --- |
+| Toolblox | `https://toolblox.dev/updates/stable.json` | `stable` |
+| Toolblox Sparrow | `https://toolblox.dev/updates/sparrow.json` | `sparrow` |
+| Toolblox Canary | None. It's only built as a debug build, which skips the gate. | — |
+
+The examples and messages on this page use Toolblox's. In Sparrow, messages name Toolblox Sparrow, and
+the files are its own.
+
 This page covers the gate end to end: the manifest format, the decision logic, the installer
 verification, what the interface shows, and how the manifest is produced and kept fresh.
 
@@ -32,7 +44,8 @@ verification, what the interface shows, and how the manifest is produced and kep
   - tauri.conf.json updater plugin configuration and public key
   - windows/installer-hooks.nsh
 - scripts/
-  - publish-updates.mjs builds and signs `updates/stable.json`
+  - publish-updates.mjs builds and signs `updates/stable.json` and `updates/sparrow.json`
+  - release-assets.mjs finds each app's update files in a release
 - .github/workflows/
   - release.yml builds the installer with the update endpoint and keys baked in
   - pages.yml re-signs and deploys the manifest daily
@@ -97,8 +110,9 @@ the newer version.
 ## The signed manifest
 
 The manifest is a JSON file served at the URL compiled into the build, with a detached signature
-at the same URL plus `.sig`. Official builds use `https://toolblox.dev/updates/stable.json` and
-`https://toolblox.dev/updates/stable.json.sig`.
+at the same URL plus `.sig`. Official Toolblox builds use `https://toolblox.dev/updates/stable.json`
+and `https://toolblox.dev/updates/stable.json.sig`, and Sparrow builds use `sparrow.json` and
+`sparrow.json.sig`.
 
 A real manifest looks like this (written by `scripts/publish-updates.mjs`):
 
@@ -139,7 +153,7 @@ invalid.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `schemaVersion` | integer | Must equal `MANIFEST_SCHEMA_VERSION`, currently `1`. |
-| `channel` | string | Must equal the build's channel. Release builds pass `"stable"`. |
+| `channel` | string | Must equal the build's channel, `edition::CHANNEL`: `"stable"` for Toolblox and `"sparrow"` for Sparrow. |
 | `version` | semver string | The release every install on this channel must run. Parsed with the `semver` crate, so pre-release tags such as `-beta` order correctly. |
 | `publishedAt` | Unix seconds | When the manifest was signed. |
 | `expiresAt` | Unix seconds | After this moment the manifest is refused. |
@@ -213,7 +227,7 @@ successful decision stores the manifest's version if it's newer than what was st
 | 0 | Highest-seen file exists but isn't a valid version | `Persistence` | The verified version couldn't be saved (The saved update security state isn't valid. Reinstall Toolblox to repair it?). Try again? |
 | 0 | Highest-seen file can't be read (other than missing) | `Persistence` | …(The update security state couldn't be read. Is the data folder available?)… |
 | 1 | `schemaVersion ≠ 1` | `UnsupportedSchema` | This updater can't read update format N. Would reinstalling Toolblox help? |
-| 2 | `channel ≠ "stable"` | `WrongChannel` | The update channel is X, not stable. Would reinstalling Toolblox help? |
+| 2 | `channel` isn't the build's channel | `WrongChannel` | The update channel is X, not stable. Would reinstalling Toolblox help? |
 | 3 | `publishedAt > now + 300` | `NotYetValid` | The update information is dated in the future. Is the system clock correct? |
 | 4 | `expiresAt ≤ now` | `Expired` | The update information has expired. Check the connection and try again? |
 | 5 | `expiresAt ≤ publishedAt`, or lifetime over 7 days | `ExcessiveLifetime` | The update information is valid for too long. Try again? |
@@ -250,7 +264,8 @@ manifest itself. Each produces a `failed` phase with its own message:
 | System clock before 1970 | The system clock isn't valid. Can you correct it? |
 
 All requests go through the shared `reqwest` client built in `lib.rs`: HTTPS only, **no
-redirects**, a 20-second timeout, and the user agent `Toolblox/<version>`. Bodies are read with
+redirects**, a 20-second timeout, and the edition's name and version as the user agent, such as
+`Toolblox/<version>`. Bodies are read with
 `read_response_limited`, which rejects an oversized `Content-Length` up front and stops reading as
 soon as the running total exceeds the limit.
 
@@ -313,10 +328,10 @@ updater signature with its own key.
 
 Almost everything above is compiled only into release builds (`#[cfg(not(debug_assertions))]`).
 
-| Behaviour | Debug build (`npm run tauri dev`) | Release build |
+| Behaviour | Debug build (such as `npm run app`) | Release build |
 | --- | --- | --- |
 | Update check | Skipped. Logs "Debug build: the update check is skipped" and goes straight to local data preparation and `ready`. | Full gate as described. |
-| Data folder | `TOOLBLOX_DATA_DIR` overrides the location when set. | Always the platform data folder. |
+| Data folder | `TOOLBLOX_DATA_DIR` overrides the location when set. | Always the edition's data folder. |
 | Autostart reconciliation at startup | Skipped. | The launch-at-login registration is corrected to match the `openOnLaunch` setting. |
 | Log level for Toolblox targets | `Debug` | `Info` |
 | Widget catalogue without `TOOLBLOX_CATALOGUE_URL` | Lists the repository's `widgets/` and `examples/` folders. | Catalogue error shown. |
@@ -334,7 +349,7 @@ compiled and can't be changed by editing files on disk.
 
 | Variable | Read by | Required in release | Official value |
 | --- | --- | --- | --- |
-| `TOOLBLOX_UPDATE_MANIFEST_URL` | `startup.rs` | Yes, and must start with `https://` | `https://toolblox.dev/updates/stable.json` |
+| `TOOLBLOX_UPDATE_MANIFEST_URL` | `startup.rs` | Yes, and must start with `https://` | `https://toolblox.dev/updates/stable.json`, or `sparrow.json` for Sparrow |
 | `TOOLBLOX_MANIFEST_PUBLIC_KEY` | `startup.rs` | Yes | `EuDCNgMRTr2hMG4/aNBJH2gFK/i6VAkQRlc1YFSlh1U=` |
 | `TOOLBLOX_UPDATER_PUBLIC_KEY` | `startup.rs` | Yes | Copied from `plugins.updater.pubkey` in `tauri.conf.json` by the release workflow |
 | `TOOLBLOX_CATALOGUE_URL` | `app_commands.rs` | For the catalogue | `https://toolblox.dev/catalogue/v1.json` |
@@ -351,22 +366,24 @@ unofficial release build can't silently run without update enforcement.
 <Steps>
 
 1. **Release workflow** ([`release.yml`](https://github.com/BakedAleska/Toolblox/blob/main/.github/workflows/release.yml)).
-   Run manually on `main` with a version. It sets the version everywhere and builds the NSIS installer on Windows and the universal macOS
-   app on macOS with the endpoint and keys above. Once CI has passed on the
-   same commit, it publishes `Toolblox-Setup.exe`,
+   Run manually on `main` with a version. It sets the version everywhere and builds each app's NSIS
+   installer on Windows and universal macOS app on macOS, with the app's endpoint and the keys above.
+   Once CI has passed on the same commit, it publishes `Toolblox-Setup.exe`,
    `Toolblox-Setup.exe.sig` (the updater signature), `Toolblox-Update.exe` (identical bytes, used
    by updates so the download count of the setup file counts manual downloads only),
-   `Toolblox.dmg`, `Toolblox.app.tar.gz` and its `.sig`, `THIRD-PARTY-NOTICES.txt`, and
-   `SHA256SUMS` (the SHA-256 of both installers and both updates), then calls the Pages workflow.
+   `Toolblox.dmg`, and `Toolblox.app.tar.gz` and its `.sig`. Sparrow's files have the same names with
+   `Toolblox-Sparrow` in place of `Toolblox`. One `THIRD-PARTY-NOTICES.txt` and one `SHA256SUMS`, with
+   the SHA-256 of every installer and update, cover both apps. It then calls the Pages workflow.
 
 2. **Publish script** ([`publish-updates.mjs`](https://github.com/BakedAleska/Toolblox/blob/main/scripts/publish-updates.mjs)).
-   Reads the latest GitHub release, requires a semver tag, takes the SHA-256 of
-   `Toolblox-Update.exe` (falling back to `Toolblox-Setup.exe` for older releases) from
-   `SHA256SUMS`, or downloads and hashes it when the release has no `SHA256SUMS`, reads the
-   updater signature from `Toolblox-Setup.exe.sig`, and writes `_site/updates/stable.json` with
-   a `windows-x86_64` entry. When the release has `Toolblox.app.tar.gz`, it adds the same archive
-   as `darwin-aarch64` and `darwin-x86_64`, with the signature from `Toolblox.app.tar.gz.sig`. It signs the exact bytes with `MANIFEST_PRIVATE_KEY` (a base64
-   32-byte Ed25519 seed) and writes the base64 signature to `stable.json.sig`. The widget
+   Reads the latest GitHub release and requires a semver tag. For each app, it takes the SHA-256 of
+   `Toolblox-Update.exe` and `Toolblox.app.tar.gz` (or Sparrow's files) from `SHA256SUMS`, reads the
+   updater signatures from the `.sig` files, and writes `_site/updates/stable.json` or
+   `sparrow.json`. The macOS archive is listed as both `darwin-aarch64` and `darwin-x86_64`. A
+   release without any Sparrow files gets no `sparrow.json`. The script fails when a release has no
+   Toolblox files, only some of an app's files, or no `SHA256SUMS`. It signs the exact bytes of each
+   manifest with `MANIFEST_PRIVATE_KEY` (a base64 32-byte Ed25519 seed) and writes the base64
+   signature next to it, with `.sig` added to the name. The widget
    catalogue (`catalogue/v1.json`) is signed the same way with `CATALOGUE_PRIVATE_KEY`.
 
 3. **Pages workflow** ([`pages.yml`](https://github.com/BakedAleska/Toolblox/blob/main/.github/workflows/pages.yml)).
@@ -385,8 +402,8 @@ workflow** restores it, and installs open again at their next launch.
 
 <Aside type="note" title="macOS">
 A release build stops with "No update is available for …" when the manifest has no entry for its
-target, so every release must include the macOS archive. macOS updates replace the app bundle in
-place with the universal `Toolblox.app.tar.gz`.
+target, so every release must include each app's macOS archive. macOS updates replace the app bundle
+in place with the universal `Toolblox.app.tar.gz` or `Toolblox-Sparrow.app.tar.gz`.
 </Aside>
 
 ## What the interface shows

@@ -18,6 +18,10 @@ Because the theme is applied after every other stylesheet, it can override any s
 interface. Most themes only need to change the design tokens described below, which every
 component reads.
 
+Toolblox and Toolblox Sparrow read the same tokens, so a theme exported from one can be imported into
+the other. Each app stores its own theme. Sparrow's Themes tab leaves out the tag colors, because it
+has no tags.
+
 ## Where the code lives
 
 | File | Responsibility |
@@ -230,8 +234,8 @@ use. Requiring embedded files means a shared theme can't contact any server.
 
 ## Importing and exporting
 
-**Export** writes the saved theme to a new file named `Toolblox theme.css` in the Downloads
-folder, adding a number when that name is taken, and shows it in File Explorer or Finder. Any
+**Export** writes the saved theme to a new file named after the app, such as `Toolblox theme.css`, in
+the Downloads folder, adding a number when that name is taken, and shows it in File Explorer or Finder. Any
 pending color change is saved first.
 
 **Import** reads a `.css` file and replaces the current theme after confirmation. Imported files

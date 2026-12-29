@@ -127,7 +127,7 @@ impl Default for Settings {
             place_id: String::new(),
             disabled_widgets: Vec::new(),
             widget_settings: BTreeMap::new(),
-            multi_instance: false,
+            multi_instance: cfg!(feature = "sparrow"),
             auto_rejoin: false,
             open_on_launch: false,
             run_in_background: true,
@@ -196,6 +196,7 @@ impl Settings {
         Ok(())
     }
 
+    #[cfg(any(test, not(feature = "sparrow")))]
     /// Moves a place to the front of the recent list, keeping any name already looked up.
     pub fn remember_place(&mut self, place_id: &str) {
         let existing = self
@@ -530,6 +531,7 @@ impl StoredAccount {
         Ok(())
     }
 
+    #[cfg(any(test, not(feature = "sparrow")))]
     /// Where the account joins instead of the default destination, for the current game.
     pub fn destination(&self, game: Option<&str>) -> Option<&str> {
         match game {
@@ -546,6 +548,7 @@ impl StoredAccount {
         self.extra.len() != count
     }
 
+    #[cfg(any(test, not(feature = "sparrow")))]
     /// Records a manual join at `timestamp` (Unix seconds) to `place_id`, when the place is known.
     pub fn record_play(&mut self, timestamp: f64, place_id: Option<&str>) -> Result<(), String> {
         if !timestamp.is_finite() || timestamp < 0.0 {
@@ -568,6 +571,7 @@ fn is_secret_key(key: &str) -> bool {
         .any(|word| key.contains(word))
 }
 
+#[cfg(any(test, not(feature = "sparrow")))]
 /// The account fields sent to the interface. Never includes the session or widget data.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -588,6 +592,7 @@ pub struct AccountDto {
     pub pinned_games: BTreeSet<String>,
 }
 
+#[cfg(any(test, not(feature = "sparrow")))]
 impl From<&StoredAccount> for AccountDto {
     fn from(account: &StoredAccount) -> Self {
         Self {
@@ -609,6 +614,7 @@ impl From<&StoredAccount> for AccountDto {
     }
 }
 
+#[cfg(not(feature = "sparrow"))]
 /// An account's Roblox presence.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -634,6 +640,7 @@ mod tests {
         assert!(settings.show_avatars);
         assert_eq!(settings.sort_order, SortOrder::LastPlayed);
         assert!(settings.run_in_background);
+        assert_eq!(settings.multi_instance, cfg!(feature = "sparrow"));
         assert!(!settings.auto_rejoin);
         assert!(!settings.minimize_on_join);
     }

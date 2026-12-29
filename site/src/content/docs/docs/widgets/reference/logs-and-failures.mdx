@@ -25,6 +25,7 @@ and [`src-tauri/src/lib.rs`](https://github.com/BakedAleska/Toolblox/blob/main/s
 | File | `logs/toolblox.log` in the data folder |
 | Windows | `%LOCALAPPDATA%\Toolblox\logs\toolblox.log` |
 | macOS | `~/Library/Application Support/Toolblox/logs/toolblox.log` |
+| Other editions | The same path with `Toolblox Sparrow` or `Toolblox Canary` as the data folder's name. Each app has its own log. |
 | Development override | Debug builds use `$TOOLBLOX_DATA_DIR/logs/` when `TOOLBLOX_DATA_DIR` is set. |
 | Rotation | When a write would take the file past 1,000,000 bytes, it's renamed to `toolblox.log.1`, older files shift to `.2` and `.3`, and the oldest is deleted. |
 | Kept | The current file plus three older ones. |

@@ -11,7 +11,7 @@ import { accountName, currentGame, inGame, isNote, listEntries, matchAccount, no
 import { AccountCard, EmptyState, Hint, IconButton, Panel, Screen, Spinner, PresenceMark, placeLabel, presenceLabel, presenceShort, type ScreenProps, failure } from "@/shared";
 import type { Account } from "@/types";
 import { WidgetSlot } from "@/widgets/host";
-import { destinationPeek, searchDestinationFor, searchGroupDestinationFor } from "@/screens/PlaceSearch";
+import { searchDestinationFor, searchGroupDestinationFor } from "@/screens/PlaceSearch";
 import { GroupCard, editGroup, matchGroup } from "@/screens/Groups";
 import { NoteCard } from "@/screens/Notes";
 import type { AccountGroup, AccountTag, Note, TagColor } from "@/types";
@@ -28,7 +28,7 @@ const tagColors: Record<TagColor, string> = { gray: "bg-tag-gray", red: "bg-tag-
 /** What the list shows, in the order the view button goes through. Notes show in every view. */
 const views = [
   { id: "all", label: "All", icon: <LayoutList />, empty: "No accounts", account: () => true, groups: true },
-  { id: "pinned", label: "Pinned accounts", icon: <Star />, empty: "No pinned accounts", account: (account: Account) => !!account.pinned, groups: false },
+  { id: "pinned", label: "Pinned accounts", short: "Pinned", icon: <Star />, empty: "No pinned accounts", account: (account: Account) => !!account.pinned, groups: false },
   { id: "playing", label: "In game", icon: <Gamepad2 />, empty: "No accounts in game", account: (account: Account) => account.presence === "playing" && !account.inStudio, groups: false },
   { id: "groups", label: "Groups", icon: <Folders />, empty: "No groups", account: () => false, groups: true },
 ];
@@ -143,14 +143,6 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     const exists = groups.some(({ id }) => id === group.id);
     void patchSettings("groups", exists ? groups.map((current) => current.id === group.id ? group : current) : [...groups, group]);
   };
-  /** Shows the destination beside the pin for a moment after one is saved. */
-  const [peeking, setPeeking] = useState(false);
-  useEffect(() => {
-    if (!destinationPeek.pending) return;
-    setPeeking(true);
-    const timer = window.setTimeout(() => { destinationPeek.pending = false; setPeeking(false); }, 1800);
-    return () => window.clearTimeout(timer);
-  }, []);
   /** Pinned groups sit with pinned accounts. Other groups come last, under their own heading. */
   const pinnedGroups = shownGroups.filter(({ pinned }) => pinned);
   const otherGroups = shownGroups.filter(({ pinned }) => !pinned);
@@ -244,29 +236,25 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   return <Screen title="Accounts" tools={<><IconButton label="New group" className="text-muted-foreground" onClick={() => newGroup([])}><FolderPlus /></IconButton><IconButton label={selecting ? "Stop selecting" : "Select accounts"} className="text-muted-foreground" aria-pressed={selecting}
     onClick={() => { if (selecting) stopSelecting(); else setSelectMode(true); }}><ListChecks /></IconButton></>} toolbar={<>
     <WidgetSlot name="accounts.toolbar" props={{}} />
-    <label className="relative min-w-40 flex-1 basis-0">
+    <label className="relative min-w-28 flex-1 basis-0">
       <span className="sr-only">Search accounts and notes by name, text, or tag</span>
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <Input type="search" name="search" value={search} placeholder="Search…" spellCheck={false} aria-describedby={query ? "search-count" : undefined}
-        className="pr-24 pl-8 [&::-webkit-search-cancel-button]:hidden" onChange={(event) => setSearch(event.target.value)}
+        className={cn("pl-8 [&::-webkit-search-cancel-button]:hidden", query && "pr-8 @3xl:pr-24")} onChange={(event) => setSearch(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Escape" && search) { event.preventDefault(); setSearch(""); } }} />
       {query && <span className="absolute inset-y-0 right-1 flex items-center gap-2">
-        <span id="search-count" className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{visible.length} of {inView.length}</span>
+        <span id="search-count" className="sr-only text-xs text-muted-foreground tabular-nums @3xl:not-sr-only" aria-live="polite">{visible.length} of {inView.length}</span>
         <IconButton type="button" label="Clear search (Esc)" size="icon-xs" className="text-muted-foreground" onClick={() => setSearch("")}><X /></IconButton>
       </span>}
     </label>
-    <Button variant="outline" className="group/pin gap-0 px-2" onClick={() => navigate("/accounts/places")} title={pinLabel}
+    <Button variant="outline" onClick={() => navigate("/accounts/places")} title={pinLabel}
       aria-label={nextJoin.default ? `${pinLabel}. Change destination` : settings.placeId ? `${targetUserId(settings.placeId) === undefined ? "Joins" : "Follows"} ${pinLabel}. Change destination` : "Set a destination"}>
       {nextJoin.default ? <Repeat1 /> : targetUserId(settings.placeId) === undefined ? <MapPin /> : <UserRound />}
-      <span aria-hidden="true" className={cn("grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,margin,opacity] duration-300 ease-out motion-reduce:transition-none group-hover/pin:ml-1.5 group-hover/pin:grid-cols-[1fr] group-hover/pin:opacity-100 group-focus-visible/pin:ml-1.5 group-focus-visible/pin:grid-cols-[1fr] group-focus-visible/pin:opacity-100", peeking && "ml-1.5 grid-cols-[1fr] opacity-100")}>
-        <span className="min-w-0 overflow-hidden">
-          <span className="block max-w-56 truncate">{pinLabel ?? "Set a destination"}</span>
-        </span>
-      </span>
+      <span aria-hidden="true" className="max-w-20 truncate @xl:max-w-56">{pinLabel ?? "Set a destination"}</span>
     </Button>
     {nextJoin.default && <IconButton label="Clear the next join destination" className="-ml-1 text-muted-foreground" onClick={() => setNextJoin("default")}><X /></IconButton>}
     <Hint label={`View: ${view.label}. Next: ${nextView.label}`}>
-      <Button variant="outline" size={viewIndex ? "default" : "icon"} aria-label={`View: ${view.label}. Change to ${nextView.label}`} onClick={() => showView(nextView)}>{view.icon}{viewIndex > 0 && view.label}</Button>
+      <Button variant="outline" size={viewIndex ? "default" : "icon"} aria-label={`View: ${view.label}. Change to ${nextView.label}`} onClick={() => showView(nextView)}>{view.icon}{viewIndex > 0 && (view.short ?? view.label)}</Button>
     </Hint>
     <IconButton label="Add a note" variant="outline" onClick={() => { setSearch(""); setDrafting(true); }}><StickyNote /></IconButton>
     <Button onClick={() => void addAccount()} disabled={adding}>{adding ? <Spinner /> : <Plus />}Add</Button>

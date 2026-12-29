@@ -40,9 +40,6 @@ export const searchGroupDestinationFor = (groupId: string) => { destinationGroup
 let destinationJoin: number[] | undefined;
 export const searchDestinationToJoin = (accountIds: number[]) => { destinationJoin = accountIds; };
 
-/** Set when a default destination is saved, so Accounts shows it beside the pin for a moment. */
-export const destinationPeek = { pending: false };
-
 /** Finds a game or player by name and sets it as the default destination, or as one account's
  * after `searchDestinationFor`. Games and players are separate pages. Players can also be
  * friended, followed, and blocked as one of the accounts. */
@@ -77,7 +74,6 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
     else if (once) {
       const name = nameOf(target);
       rest.setNextJoin(forAccount?.id ?? "default", { target, name });
-      if (!forAccount) destinationPeek.pending = true;
       rest.done(forAccount ? `Next join for ${accountName(forAccount)}: ${name}.` : `Next join: ${name}.`);
     }
     else if (forGroup) {
@@ -85,7 +81,7 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
         .then((saved) => { if (saved) rest.done(`Destination saved for ${forGroup.name}.`); });
     }
     else if (forAccount) void bridge.setAccountPlace(forAccount.id, target, currentGame(appState.settings.placeId)).then(() => { rest.done(`Destination saved for ${accountName(forAccount)}.`); return refresh(); }).catch((error) => notify(failure(`The destination wasn't saved. Does retrying help?`, error)));
-    else { destinationPeek.pending = true; void patchSettings("placeId", target); }
+    else void patchSettings("placeId", target);
     navigate("/accounts");
   };
   /** Submitting an empty search clears the destination being changed. */

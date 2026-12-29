@@ -468,7 +468,7 @@ uses `state`, `refresh`, `notify`, `confirm`, `join`, `askPlace`, and `patchSett
    (`anchor={placeField}`, `align="start"`, `className="min-w-0"`) listing name and ID. Each item's remove button, or Delete or Backspace on the highlighted item,
    calls `bridge.forgetRecentPlace`.
 3. A search field that filters accounts and text notes on names, text, and tags.
-4. **Add a note**, which opens an empty `NoteCard` under the pinned entries.
+4. **Add a note**, which opens an empty `NoteCard` in the **Notes** section.
 5. **Add**, which calls `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says
    "Roblox sign-in window open." while it's running.
 
@@ -499,7 +499,7 @@ by `lastPlayedAt`, falling back to `addedAt`. Each row is a `Panel` with:
 
 Text notes are `NoteCard` rows from
 [`src/screens/Notes.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Notes.tsx)
-in the same list, with tags, a pin, and a menu, but no checkbox or **Join** button. Pins, groups,
+in a **Notes** section at the end of the sticky header, capped at a third of the window's height, with tags, a pin, and a menu, but no checkbox or **Join** button. Pins, groups,
 notes, tags, destinations, and the manual order belong to the default destination's game.
 
 Empty states cover no accounts ("Accounts sign in through the official Roblox page. Passwords

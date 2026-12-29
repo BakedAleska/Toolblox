@@ -53,11 +53,11 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   }, [menuFor]);
   /** Pin changes show at once and are saved in the background. Each is dropped once saved. */
   const [pinOverrides, setPinOverrides] = useState<Record<number, boolean>>({});
-  /** The game's accounts and notes: pinned ones first, then the rest, each in the chosen order. */
+  /** The game's notes, then its accounts: pinned ones first in each, then the rest, in the chosen order. */
   const sorted = useMemo(() => {
     const entries = listEntries(state.accounts, settings).map((account) => account.id in pinOverrides ? { ...account, pinned: pinOverrides[account.id] } : account);
-    const ordered = sortAccounts(entries, settings.sortOrder);
-    return [...ordered.filter(({ pinned }) => pinned), ...ordered.filter(({ pinned }) => !pinned)];
+    const rank = (entry: Account) => (isNote(entry) ? 0 : 2) + (entry.pinned ? 0 : 1);
+    return sortAccounts(entries, settings.sortOrder).sort((a, b) => rank(a) - rank(b));
   }, [state.accounts, settings, pinOverrides]);
   const query = search.trim();
   useEffect(() => { if (openFirstMenu) { openFirstMenu = false; setMenuFor(sorted.find((entry) => !isNote(entry))?.id); } }, []);
@@ -76,9 +76,9 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const notes = settings.notes;
   const noteOf = (id: number) => notes.find((note) => note.id === id);
   const saveNote = (note: Note) => patchSettings("notes", notes.some(({ id }) => id === note.id) ? notes.map((current) => current.id === note.id ? note : current) : [...notes, note]);
-  /** Whether an empty note is open under the pinned entries. It's saved once it has text. */
+  /** Whether an empty note is open under the pinned notes. It's saved once it has text. */
   const [drafting, setDrafting] = useState(false);
-  /** A note that was just added. The list scrolls to it when the sort order puts it out of view. */
+  /** A note that was just added. The notes scroll to it when the sort order puts it out of view. */
   const addedNote = useRef<number>(undefined);
   useEffect(() => {
     if (addedNote.current === undefined) return;
@@ -105,6 +105,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     run: async () => { if (await patchSettings("tags", tags.filter(({ id }) => id !== tag.id))) done(`Deleted ${tag.name}.`); } });
   const tagLine = (account: Account) => tagsOf(account).map((tag) => <TagChip key={tag.id} tag={tag} save={saveTag} remove={() => setTag(account, tag, false)} />);
   const visible = query ? sorted.filter((account) => matchAccount(isNote(account) ? account : { ...account, notes: noteFor(account, game) }, query, tagsOf(account).map(({ name }) => name).join(" "))) : sorted;
+  const visibleNotes = visible.filter(isNote);
   const visibleAccounts = visible.filter((entry) => !isNote(entry));
   const reorderable = settings.sortOrder === "manual" && !query;
 
@@ -135,7 +136,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const pinnedGroups = shownGroups.filter(({ pinned }) => pinned);
   const otherGroups = shownGroups.filter(({ pinned }) => !pinned);
   /** Pinned accounts get their own heading when both groups are shown. */
-  const grouped = (pinnedGroups.length > 0 || visible.some(({ pinned }) => pinned)) && (visible.some(({ pinned }) => !pinned) || otherGroups.length > 0);
+  const grouped = (pinnedGroups.length > 0 || visibleAccounts.some(({ pinned }) => pinned)) && (visibleAccounts.some(({ pinned }) => !pinned) || otherGroups.length > 0);
   const groupCard = (group: AccountGroup) => <GroupCard key={group.id} state={state} join={join} joining={joining} cancelJoin={cancelJoin} group={group}
           className={settings.compactMode ? "py-2" : undefined} patchGroup={saveGroup}
           edit={() => openGroup(group)}
@@ -153,9 +154,10 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   };
   const addAccount = async () => { setAdding(true); try { const account = await bridge.beginRobloxLogin(); done(`Added ${accountName(account)}.`); await refresh(); } catch (error) { notify(failure(`Sign-in didn't complete. Was the sign-in window closed?`, error)); } finally { setAdding(false); } };
   const persistOrder = (next: Account[]) => patchSettings("accountOrders", { ...settings.accountOrders, [game ?? ""]: next.map(({ id }) => id) });
-  const move = (id: number, direction: -1 | 1) => { const index = sorted.findIndex((account) => account.id === id); const target = index + direction; if (index < 0 || target < 0 || target >= sorted.length) return; const next = [...sorted];[next[index], next[target]] = [next[target], next[index]]; void persistOrder(next); };
+  const move = (id: number, direction: -1 | 1) => { const index = sorted.findIndex((account) => account.id === id); const target = index + direction; if (index < 0 || !sorted[target] || isNote(sorted[target]) !== isNote({ id })) return; const next = [...sorted];[next[index], next[target]] = [next[target], next[index]]; void persistOrder(next); };
   const drop = (targetId?: number) => { setDragged(undefined); setOver(undefined); if (dragged === undefined || targetId === undefined || dragged === targetId) return; const next = [...sorted]; const from = next.findIndex(({ id }) => id === dragged); const to = next.findIndex(({ id }) => id === targetId); next.splice(to, 0, next.splice(from, 1)[0]); void persistOrder(next); };
-  const rowAt = (event: PointerEvent<Element>) => { const id = (document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-account-id]") as HTMLElement | null)?.dataset.accountId; return id ? Number(id) : undefined; };
+  /** The row under the pointer that the dragged one can take the place of. Notes and accounts don't mix. */
+  const rowAt = (event: PointerEvent<Element>) => { const id = (document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-account-id]") as HTMLElement | null)?.dataset.accountId; return id && Number(id) < 0 === Number(dragged) < 0 ? Number(id) : undefined; };
   const setPinned = (account: Account, pinned: boolean) => {
     const note = noteOf(account.id);
     if (note) return saveNote({ ...note, pinned }).then((saved) => { if (saved) done(`${pinned ? "Pinned" : "Unpinned"} the note ${pinned ? "to" : "from"} the dashboard.`); });
@@ -169,9 +171,9 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setDragged(id); }}
     onPointerMove={(event) => { if (dragged !== undefined) setOver(rowAt(event)); }}
     onPointerUp={(event) => drop(rowAt(event))} onPointerCancel={() => drop()} />;
-  const moveButtons = (id: number, index: number) => reorderable && <>
+  const moveButtons = (id: number, index: number, count: number) => reorderable && <>
     <IconButton label="Move up" size="icon-sm" className="text-muted-foreground" disabled={index === 0} onClick={() => move(id, -1)}><ArrowUp /></IconButton>
-    <IconButton label="Move down" size="icon-sm" className="text-muted-foreground" disabled={index === visible.length - 1} onClick={() => move(id, 1)}><ArrowDown /></IconButton>
+    <IconButton label="Move down" size="icon-sm" className="text-muted-foreground" disabled={index === count - 1} onClick={() => move(id, 1)}><ArrowDown /></IconButton>
   </>;
   /** A row's actions, which slide open from its More button. */
   const rowActions = (account: Account, children: ReactNode) => {
@@ -191,9 +193,34 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     <Star className={cn(account.pinned && "fill-current")} />
   </IconButton>;
 
-  const firstUnpinned = visible.findIndex(({ pinned }) => !pinned);
-  const draft = drafting && <NoteCard text="" autoFocus cancel={() => setDrafting(false)} save={addNote} showMark={settings.showAvatars}
-    markClassName={settings.compactMode ? "size-8" : "size-10"} className={cn("scroll-my-32", settings.compactMode && "py-2")} />;
+  const firstUnpinned = visibleAccounts.findIndex(({ pinned }) => !pinned);
+  const noteCard = (note: Account, index: number) => <NoteCard key={note.id} data-account-id={note.id} text={note.notes} showMark={settings.showAvatars} markClassName="size-8"
+    className={cn("group py-2 transition-opacity", dragged === note.id && "opacity-50", over === note.id && dragged !== note.id && "ring-2 ring-ring")}
+    leading={dragHandle(note.id)}
+    save={(text) => { const saved = noteOf(note.id); if (saved && text && text !== saved.text) void saveNote({ ...saved, text }); return text || note.notes; }}
+    inline={tagsOf(note).length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">{tagLine(note)}</div>}
+    actions={<div className="flex items-center gap-1">
+      <TagPicker account={note} tags={tags} has={(tag) => tagsOf(note).includes(tag)} toggle={(tag, on) => setTag(note, tag, on)} remove={deleteTag} className={reveal} />
+      {rowActions(note, <>
+        {moveButtons(note.id, index, visibleNotes.length)}
+        <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground"
+          onClick={() => { setMenuFor(undefined); navigator.clipboard.writeText(note.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error))); }}><Copy /></IconButton>
+        <IconButton label="Delete note" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: "Delete this note?", message: "Deletes the note from this device.", action: "Delete", danger: true,
+          run: async () => { if (await patchSettings("notes", notes.filter(({ id }) => id !== note.id))) done("Note deleted."); } }); }}><Trash2 /></IconButton>
+      </>)}
+      {pinButton(note)}
+    </div>} />;
+  const pinnedNotes = visibleNotes.filter(({ pinned }) => pinned).length;
+  /** The notes sit in the header, so they stay on screen while the accounts scroll. Past a third of the
+   * window they scroll on their own. */
+  const noteSection = (visibleNotes.length > 0 || drafting) && <section aria-label="Notes" className="flex basis-full flex-col gap-2">
+    <h2 className="text-xs font-medium text-muted-foreground">Notes</h2>
+    <div className="-m-0.5 grid max-h-[33vh] content-start gap-list overflow-y-auto p-0.5 @5xl:grid-cols-2 @[96rem]:grid-cols-3">
+      {visibleNotes.slice(0, pinnedNotes).map(noteCard)}
+      {drafting && <NoteCard text="" autoFocus cancel={() => setDrafting(false)} save={addNote} showMark={settings.showAvatars} markClassName="size-8" className="py-2" />}
+      {visibleNotes.slice(pinnedNotes).map((note, index) => noteCard(note, pinnedNotes + index))}
+    </div>
+  </section>;
 
   return <Screen title="Accounts" tools={<><IconButton label="New group" className="text-muted-foreground" onClick={() => newGroup([])}><FolderPlus /></IconButton><IconButton label={selecting ? "Stop selecting" : "Select accounts"} className="text-muted-foreground" aria-pressed={selecting}
     onClick={() => { if (selecting) stopSelecting(); else setSelectMode(true); }}><ListChecks /></IconButton></>} toolbar={<>
@@ -221,6 +248,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     {nextJoin.default && <IconButton label="Clear the next join destination" className="-ml-1 text-muted-foreground" onClick={() => setNextJoin("default")}><X /></IconButton>}
     <IconButton label="Add a note" variant="outline" onClick={() => { setSearch(""); setDrafting(true); }}><StickyNote /></IconButton>
     <Button onClick={() => void addAccount()} disabled={adding}>{adding ? <Spinner /> : <Plus />}Add</Button>
+    {noteSection}
   </>}>
     {selecting && <Panel className="flex animate-in items-center gap-1 py-2 pr-2 pl-3 fade-in-0 slide-in-from-top-1">
       <span className="mr-auto text-sm font-medium" aria-live="polite">{selected.size ? `${selected.size} selected` : "Select accounts to join"}</span>
@@ -235,30 +263,13 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
       <IconButton label="Stop selecting" size="icon-sm" onClick={stopSelecting}><X /></IconButton>
     </Panel>}
 
-    {!sorted.length && !drafting ? <EmptyState icon={<Users />} title="No accounts" action={<Button onClick={() => void addAccount()} disabled={adding}><Plus />Add account</Button>} />
-      : visible.length + shownGroups.length === 0 && !drafting ? <EmptyState icon={<Search />} title="No results" />
+    {state.accounts.length + gameGroups.length === 0 ? <EmptyState icon={<Users />} title="No accounts" action={<Button onClick={() => void addAccount()} disabled={adding}><Plus />Add account</Button>} />
+      : visibleAccounts.length + shownGroups.length === 0 ? visibleNotes.length === 0 && <EmptyState icon={<Search />} title="No results" />
         : <div className="grid content-start gap-list @5xl:grid-cols-2 @[96rem]:grid-cols-3">
           {pinnedGroups.length > 0 && <>{grouped && <h2 className="col-span-full text-xs font-medium text-muted-foreground">Pinned</h2>}{pinnedGroups.map(groupCard)}</>}
-          {visible.map((account, index) => <Fragment key={account.id}>
-          {grouped && !(account.pinned && pinnedGroups.length > 0) && (index === 0 || index === firstUnpinned) && <h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (index > 0 || pinnedGroups.length > 0) && "mt-2")}>{account.pinned ? "Pinned" : visibleAccounts.length < visible.length ? "Accounts and notes" : "Other accounts"}</h2>}
-          {index === firstUnpinned && draft}
-          {isNote(account) ? <NoteCard data-account-id={account.id} text={account.notes} showMark={settings.showAvatars} markClassName={settings.compactMode ? "size-8" : "size-10"}
-            className={cn("group scroll-my-32 transition-opacity", settings.compactMode && "py-2", dragged === account.id && "opacity-50", over === account.id && dragged !== account.id && "ring-2 ring-ring")}
-            leading={dragHandle(account.id)}
-            save={(text) => { const note = noteOf(account.id); if (note && text && text !== note.text) void saveNote({ ...note, text }); return text || account.notes; }}
-            inline={tagsOf(account).length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">{tagLine(account)}</div>}
-            actions={<div className="flex items-center gap-1">
-              <TagPicker account={account} tags={tags} has={(tag) => tagsOf(account).includes(tag)} toggle={(tag, on) => setTag(account, tag, on)} remove={deleteTag} className={reveal} />
-              {rowActions(account, <>
-                {moveButtons(account.id, index)}
-                <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground"
-                  onClick={() => { setMenuFor(undefined); navigator.clipboard.writeText(account.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error))); }}><Copy /></IconButton>
-                <IconButton label="Delete note" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: "Delete this note?", message: "Deletes the note from this device.", action: "Delete", danger: true,
-                  run: async () => { if (await patchSettings("notes", notes.filter(({ id }) => id !== account.id))) done("Note deleted."); } }); }}><Trash2 /></IconButton>
-              </>)}
-              {pinButton(account)}
-            </div>} />
-          : <AccountCard data-account-id={account.id} account={account}
+          {visibleAccounts.map((account, index) => <Fragment key={account.id}>
+          {grouped && !(account.pinned && pinnedGroups.length > 0) && (index === 0 || index === firstUnpinned) && <h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (index > 0 || pinnedGroups.length > 0) && "mt-2")}>{account.pinned ? "Pinned" : "Other accounts"}</h2>}
+          <AccountCard data-account-id={account.id} account={account}
           showAvatar={settings.showAvatars} avatarClassName={settings.compactMode ? "size-8" : "size-10"}
           onClick={(event) => rowClick(event, account.id)} onDoubleClick={(event) => rowClick(event, account.id)}
           className={cn("group transition-opacity", selecting && "cursor-pointer", settings.compactMode && "py-2", dragged === account.id && "opacity-50", ((over === account.id && dragged !== account.id) || selected.has(account.id)) && "ring-2 ring-ring")}
@@ -280,7 +291,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
           </>}
           actions={<><div className="mr-1 flex items-center gap-1">
             {rowActions(account, <>
-                  {moveButtons(account.id, index)}
+                  {moveButtons(account.id, index, visibleAccounts.length)}
                   <IconButton label={account.placeId ? "Change destination" : "Set destination"} size="icon-sm" className="text-muted-foreground"
                     onClick={() => { setMenuFor(undefined); searchDestinationFor(account.id); navigate("/accounts/places"); }}><MapPin /></IconButton>
                   {nextJoin[account.id] && <IconButton label="Clear the next join destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); setNextJoin(account.id); }}><Undo2 /></IconButton>}
@@ -314,9 +325,8 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
             aria-label={game ? `Notes for ${accountName(account)} in ${placeLabel(state, game)}` : `Notes for ${accountName(account)}`}
             className={cn("block max-h-16 min-w-0 max-w-full resize-none rounded-lg bg-transparent px-1 text-xs text-muted-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", tagsOf(account).length ? "flex-none" : "flex-1")}
             onBlur={(event) => { if (event.target.value !== noteFor(account, game)) void bridge.updateAccountNotes(account.id, event.target.value, game).then(refresh).catch((error) => notify(failure(`The note wasn't saved. Does retrying help?`, error))); }} />{tagLine(account)}</div>}
-        </AccountCard>}</Fragment>)}
-          {firstUnpinned < 0 && draft}
-          {otherGroups.length > 0 && <><h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (visible.length > 0 || pinnedGroups.length > 0) && "mt-2")}>Groups</h2>{otherGroups.map(groupCard)}</>}
+        </AccountCard></Fragment>)}
+          {otherGroups.length > 0 && <><h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (visibleAccounts.length > 0 || pinnedGroups.length > 0) && "mt-2")}>Groups</h2>{otherGroups.map(groupCard)}</>}
         </div>}
     <span className="sr-only" aria-live="polite">{adding ? "Roblox sign-in window open." : ""}</span>
   </Screen>;

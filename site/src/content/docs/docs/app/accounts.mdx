@@ -664,7 +664,7 @@ renders `state.accounts` from `AppState`. It never holds anything secret; every 
 | Default place field | Accepts a place ID or game link, or a game name, which lists matches from `bridge.searchPlaces` to pick from. On blur or Enter: empty clears the default; otherwise `parsePlaceId` runs, `bridge.placeExists` confirms the place (a failed check is treated as existing), and `patchSettings("placeId", ...)` saves it. Text that isn't a valid place stays in the field, marked `aria-invalid`, and the saved default is kept. The known game name shows after the place ID. |
 | Recent places menu | Shown when `recentPlaces` is non-empty. Anchored to the field, it lists names (or "Unknown game") and IDs; choosing one sets the default. |
 | Search | Filters accounts and text notes by name, text, and tags, case-insensitively. |
-| **Add a note** | Opens an empty text note under the pinned entries. It's saved on blur when it has text, and Escape discards it. |
+| **Add a note** | Opens an empty text note in the **Notes** section. It's saved on blur when it has text, and Escape discards it. |
 | **Add** | Calls `bridge.beginRobloxLogin()`, shows a spinner while the sign-in window is open, then refreshes. |
 
 ### Selection
@@ -695,8 +695,10 @@ Accounts are ordered by `sortAccounts` from `logic.ts`: `last_played` sorts by `
 - a menu with **Select** or **Deselect**, **Move up** and **Move down** (manual order only), **Set place…** or **Change
   place…**, **Use default place** when an override exists, and **Remove**.
 
-Text notes are listed with the accounts through `listEntries` and `noteEntry`, so they pin, sort,
-reorder, tag, and search the same way. They have no checkbox, status, or **Join** button, and their
+Text notes have their own **Notes** section in the sticky header, so they stay on screen while the
+accounts scroll. Past a third of the window's height, the section scrolls on its own. `listEntries`
+and `noteEntry` give notes the shape of an account, so they pin, sort, reorder, tag, and search the
+same way, among themselves. They have no checkbox, status, or **Join** button, and their
 menu holds **Move up**, **Move down**, **Copy note**, and **Delete note**.
 
 **Remove** opens a confirmation ("Removes the account and its saved session from this device.")

@@ -203,11 +203,11 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
       <TagPicker account={note} tags={tags} has={(tag) => tagsOf(note).includes(tag)} toggle={(tag, on) => setTag(note, tag, on)} remove={deleteTag} className={reveal} />
       {rowActions(note, <>
         {moveButtons(note.id, index, visibleNotes.length)}
-        <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground"
-          onClick={() => { setMenuFor(undefined); navigator.clipboard.writeText(note.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error))); }}><Copy /></IconButton>
         <IconButton label="Delete note" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: "Delete this note?", message: "Deletes the note from this device.", action: "Delete", danger: true,
           run: async () => { if (await patchSettings("notes", notes.filter(({ id }) => id !== note.id))) done("Note deleted."); } }); }}><Trash2 /></IconButton>
       </>)}
+      <IconButton label="Copy note" size="icon-sm" className="text-muted-foreground"
+        onClick={() => void navigator.clipboard.writeText(note.notes).then(() => done("Note copied."), (error) => notify(failure(`The note wasn't copied. Does retrying help?`, error)))}><Copy /></IconButton>
       {pinButton(note)}
     </div>} />;
   const pinnedNotes = visibleNotes.filter(({ pinned }) => pinned).length;

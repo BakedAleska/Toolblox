@@ -1,4 +1,4 @@
-import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, KeyRound, GripVertical, ListChecks, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, StickyNote, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
+import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, Folders, Gamepad2, KeyRound, GripVertical, LayoutList, ListChecks, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, StickyNote, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,16 @@ const revealWidth = "-ml-2 w-0 overflow-hidden opacity-0 transition-[margin,widt
 /** Each tag color's swatch class, from the theme's `--tag-*` tokens. */
 const tagColors: Record<TagColor, string> = { gray: "bg-tag-gray", red: "bg-tag-red", orange: "bg-tag-orange", yellow: "bg-tag-yellow", green: "bg-tag-green", blue: "bg-tag-blue" };
 
+/** What the list shows, in the order the view button goes through. Notes show in every view. */
+const views = [
+  { id: "all", label: "All", icon: <LayoutList />, empty: "No accounts", account: () => true, groups: true },
+  { id: "pinned", label: "Pinned accounts", icon: <Star />, empty: "No pinned accounts", account: (account: Account) => !!account.pinned, groups: false },
+  { id: "playing", label: "In game", icon: <Gamepad2 />, empty: "No accounts in game", account: (account: Account) => account.presence === "playing" && !account.inStudio, groups: false },
+  { id: "groups", label: "Groups", icon: <Folders />, empty: "No groups", account: () => false, groups: true },
+];
+const viewKey = "toolblox-accounts-view";
+const savedView = () => { try { return Math.max(0, views.findIndex(({ id }) => id === localStorage.getItem(viewKey))); } catch { return 0; } };
+
 /** Set before navigating to Accounts to open the first account's menu, where pinning lives. */
 let openFirstMenu = false;
 export const showAccountMenu = () => { openFirstMenu = true; };
@@ -40,6 +50,15 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     return () => window.removeEventListener("keydown", open);
   }, []);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [viewIndex, setViewIndex] = useState(savedView);
+  const view = views[viewIndex];
+  const nextView = views[(viewIndex + 1) % views.length];
+  /** Changing the view clears the selection, so a join never includes accounts that aren't shown. */
+  const showView = (next: typeof view) => {
+    setSelected(new Set());
+    setViewIndex(views.indexOf(next));
+    try { localStorage.setItem(viewKey, next.id); } catch { /* The view goes back to all accounts next time. */ }
+  };
   const [adding, setAdding] = useState(false);
   const [dragged, setDragged] = useState<number>();
   const [over, setOver] = useState<number>();
@@ -60,7 +79,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     return sortAccounts(entries, settings.sortOrder).sort((a, b) => rank(a) - rank(b));
   }, [state.accounts, settings, pinOverrides]);
   const query = search.trim();
-  useEffect(() => { if (openFirstMenu) { openFirstMenu = false; setMenuFor(sorted.find((entry) => !isNote(entry))?.id); } }, []);
+  useEffect(() => { if (openFirstMenu) { openFirstMenu = false; showView(views[0]); setMenuFor(sorted.find((entry) => !isNote(entry))?.id); } }, []);
   /** Open row actions close on Escape or a press outside them. */
   useEffect(() => {
     if (menuFor === undefined) return;
@@ -103,10 +122,11 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const deleteTag = (tag: AccountTag) => confirm({ title: `Delete ${tag.name}?`, message: "Deletes the tag from every account and note, in every game. The accounts and notes stay on this device.", action: "Delete", danger: true,
     run: async () => { if (await patchSettings("tags", tags.filter(({ id }) => id !== tag.id))) done(`Deleted ${tag.name}.`); } });
   const tagLine = (account: Account) => tagsOf(account).map((tag) => <TagChip key={tag.id} tag={tag} save={saveTag} remove={() => setTag(account, tag, false)} />);
-  const visible = query ? sorted.filter((account) => matchAccount(isNote(account) ? account : { ...account, notes: noteFor(account, game) }, query, tagsOf(account).map(({ name }) => name).join(" "))) : sorted;
+  const inView = sorted.filter((entry) => isNote(entry) || view.account(entry));
+  const visible = query ? inView.filter((account) => matchAccount(isNote(account) ? account : { ...account, notes: noteFor(account, game) }, query, tagsOf(account).map(({ name }) => name).join(" "))) : inView;
   const visibleNotes = visible.filter(isNote);
   const visibleAccounts = visible.filter((entry) => !isNote(entry));
-  const reorderable = settings.sortOrder === "manual" && !query;
+  const reorderable = settings.sortOrder === "manual" && !query && view.id !== "playing";
 
   /** Selection starts from the header button or a double-click, and stays on until stopped. */
   const [selectMode, setSelectMode] = useState(false);
@@ -116,9 +136,9 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const stopSelecting = () => { setSelected(new Set()); setSelectMode(false); };
   const groups = settings.groups ?? [];
   const gameGroups = inGame(groups, game);
-  const shownGroups = gameGroups.filter((group) => !query || matchGroup(state, group, query));
+  const shownGroups = gameGroups.filter((group) => view.groups && (!query || matchGroup(state, group, query)));
   const openGroup = (group: AccountGroup) => { editGroup(group); navigate("/accounts/group"); };
-  const newGroup = (accountIds: number[]) => openGroup({ id: crypto.randomUUID(), game, name: "", accountIds, pinned: false, notes: "" });
+  const newGroup = (accountIds: number[]) => { if (!view.groups) showView(views[0]); openGroup({ id: crypto.randomUUID(), game, name: "", accountIds, pinned: false, notes: "" }); };
   const saveGroup = (group: AccountGroup) => {
     const exists = groups.some(({ id }) => id === group.id);
     void patchSettings("groups", exists ? groups.map((current) => current.id === group.id ? group : current) : [...groups, group]);
@@ -139,7 +159,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const groupCard = (group: AccountGroup) => <GroupCard key={group.id} state={state} join={join} joining={joining} cancelJoin={cancelJoin} group={group}
           className={settings.compactMode ? "py-2" : undefined} patchGroup={saveGroup}
           edit={() => openGroup(group)}
-          selectMembers={() => { setSelected(new Set(group.accountIds.filter((id) => state.accounts.some((account) => account.id === id)))); setSelectMode(true); }}
+          selectMembers={() => { showView(views[0]); setSelected(new Set(group.accountIds.filter((id) => state.accounts.some((account) => account.id === id)))); setSelectMode(true); }}
           setDestination={() => { searchGroupDestinationFor(group.id); navigate("/accounts/places"); }}
           remove={() => confirm({ title: `Delete ${group.name}?`, message: "Deletes the group. Its accounts stay on this device.", action: "Delete", danger: true,
             run: async () => { if (await patchSettings("groups", groups.filter(({ id }) => id !== group.id))) done(`Deleted ${group.name}.`); } })} />;
@@ -151,7 +171,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     window.getSelection()?.removeAllRanges();
     toggleSelection(id);
   };
-  const addAccount = async () => { setAdding(true); try { const account = await bridge.beginRobloxLogin(); done(`Added ${accountName(account)}.`); await refresh(); } catch (error) { notify(failure(`Sign-in didn't complete. Was the sign-in window closed?`, error)); } finally { setAdding(false); } };
+  const addAccount = async () => { setAdding(true); try { const account = await bridge.beginRobloxLogin(); done(`Added ${accountName(account)}.`); showView(views[0]); await refresh(); } catch (error) { notify(failure(`Sign-in didn't complete. Was the sign-in window closed?`, error)); } finally { setAdding(false); } };
   const persistOrder = (next: Account[]) => patchSettings("accountOrders", { ...settings.accountOrders, [game ?? ""]: next.map(({ id }) => id) });
   const move = (id: number, direction: -1 | 1) => { const index = sorted.findIndex((account) => account.id === id); const target = index + direction; if (index < 0 || !sorted[target] || isNote(sorted[target]) !== isNote({ id })) return; const next = [...sorted];[next[index], next[target]] = [next[target], next[index]]; void persistOrder(next); };
   const drop = (targetId?: number) => { setDragged(undefined); setOver(undefined); if (dragged === undefined || targetId === undefined || dragged === targetId) return; const next = [...sorted]; const from = next.findIndex(({ id }) => id === dragged); const to = next.findIndex(({ id }) => id === targetId); next.splice(to, 0, next.splice(from, 1)[0]); void persistOrder(next); };
@@ -231,7 +251,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
         className="pr-24 pl-8 [&::-webkit-search-cancel-button]:hidden" onChange={(event) => setSearch(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Escape" && search) { event.preventDefault(); setSearch(""); } }} />
       {query && <span className="absolute inset-y-0 right-1 flex items-center gap-2">
-        <span id="search-count" className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{visible.length} of {sorted.length}</span>
+        <span id="search-count" className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{visible.length} of {inView.length}</span>
         <IconButton type="button" label="Clear search (Esc)" size="icon-xs" className="text-muted-foreground" onClick={() => setSearch("")}><X /></IconButton>
       </span>}
     </label>
@@ -245,6 +265,9 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
       </span>
     </Button>
     {nextJoin.default && <IconButton label="Clear the next join destination" className="-ml-1 text-muted-foreground" onClick={() => setNextJoin("default")}><X /></IconButton>}
+    <Hint label={`View: ${view.label}. Next: ${nextView.label}`}>
+      <Button variant="outline" size={viewIndex ? "default" : "icon"} aria-label={`View: ${view.label}. Change to ${nextView.label}`} onClick={() => showView(nextView)}>{view.icon}{viewIndex > 0 && view.label}</Button>
+    </Hint>
     <IconButton label="Add a note" variant="outline" onClick={() => { setSearch(""); setDrafting(true); }}><StickyNote /></IconButton>
     <Button onClick={() => void addAccount()} disabled={adding}>{adding ? <Spinner /> : <Plus />}Add</Button>
     {noteSection}
@@ -263,7 +286,8 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     </Panel>}
 
     {state.accounts.length + gameGroups.length === 0 ? <EmptyState icon={<Users />} title="No accounts" action={<Button onClick={() => void addAccount()} disabled={adding}><Plus />Add account</Button>} />
-      : visibleAccounts.length + shownGroups.length === 0 ? visibleNotes.length === 0 && <EmptyState icon={<Search />} title="No results" />
+      : visibleAccounts.length + shownGroups.length === 0 ? query ? visibleNotes.length === 0 && <EmptyState icon={<Search />} title="No results" />
+        : <EmptyState icon={view.icon} title={view.empty} action={<Button variant="outline" onClick={() => showView(views[0])}>Show all</Button>} />
         : <div className="grid content-start gap-list @5xl:grid-cols-2 @[96rem]:grid-cols-3">
           {pinnedGroups.length > 0 && <>{grouped && <h2 className="col-span-full text-xs font-medium text-muted-foreground">Pinned</h2>}{pinnedGroups.map(groupCard)}</>}
           {visibleAccounts.map((account, index) => <Fragment key={account.id}>

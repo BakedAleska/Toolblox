@@ -468,8 +468,9 @@ uses `state`, `refresh`, `notify`, `confirm`, `join`, `askPlace`, and `patchSett
    (`anchor={placeField}`, `align="start"`, `className="min-w-0"`) listing name and ID. Each item's remove button, or Delete or Backspace on the highlighted item,
    calls `bridge.forgetRecentPlace`.
 3. A search field that filters accounts and text notes on names, text, and tags.
-4. **Add a note**, which opens an empty `NoteCard` in the **Notes** section.
-5. **Add**, which calls `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says
+4. The view button, which goes through **All**, **Pinned accounts**, **In game**, and **Groups**.
+5. **Add a note**, which opens an empty `NoteCard` in the **Notes** section.
+6. **Add**, which calls `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says
    "Roblox sign-in window open." while it's running.
 
 **Selection bar**: double-clicking a row selects it, and while any row is selected a click toggles a

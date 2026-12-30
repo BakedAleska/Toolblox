@@ -6,7 +6,7 @@ import { version } from "../package.json";
 import { edition, hasAccounts } from "./edition";
 import { accountsForGame, failureReport } from "./logic";
 import type { ShareMessage, ShareTransport } from "./widgets/share";
-import type { Account, AppState, CatalogueEntry, LogLevel, OnlineFriend, PlaceMatch, PlayerMatch, Relationship, Settings, SocialAction, StartupStatus, WidgetSummary } from "./types";
+import type { RobloxClient, Account, AppState, CatalogueEntry, LogLevel, OnlineFriend, PlaceMatch, PlayerMatch, Relationship, Settings, SocialAction, StartupStatus, WidgetSummary } from "./types";
 
 const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
 const demoAccount = (id: number, name: string, displayName: string, extra: Partial<Account> = {}): Account =>
@@ -158,7 +158,7 @@ const demoSocial: Record<SocialAction, Partial<Relationship>> = {
 
 let demoTheme = "";
 /** Open Roblox clients in the sample data. */
-let demoClients = 3;
+let demoClients: RobloxClient[] = [{ pid: 3, openSeconds: 7_460 }, { pid: 2, openSeconds: 2_280 }, { pid: 1, openSeconds: 40 }];
 
 /** Saves the demo theme as a download, standing in for the Downloads folder. */
 const downloadDemoTheme = () => {
@@ -290,6 +290,9 @@ const accountBridge = {
     }),
 
   placeExists: (placeId: string) => call<boolean>("place_exists", { placeId }, () => true),
+
+  /** Icon URLs for the recent games, by place ID. Games without a loaded icon are left out. */
+  getRecentPlaceIcons: () => call<Record<string, string>>("get_recent_place_icons", {}, () => ({})),
 
   searchPlaces: (query: string) =>
     call<PlaceMatch[]>("search_places", { query }, () => demoState.recentPlaces
@@ -440,11 +443,14 @@ export const bridge = {
   openLogFolder: () => call<void>("open_log_folder", {}, () => undefined),
   openDataFolder: () => call<void>("open_data_folder", {}, () => undefined),
   /** Closes every running Roblox client, force-closing any that don't respond, and returns how many were running. */
-  closeAllClients: () => call<number>("close_all_clients", {}, () => { const open = demoClients; demoClients = 0; return open; }),
-  /** The number of running Roblox clients. */
-  robloxClientCount: () => call<number>("roblox_client_count", {}, () => demoClients),
+  closeAllClients: () => call<number>("close_all_clients", {}, () => demoClients.splice(0).length),
+  /** The running Roblox clients, the longest open first. */
+  robloxClients: () => call<RobloxClient[]>("roblox_clients", {}, () => [...demoClients]),
+  /** Brings a client's window to the front. Windows only. */
+  showClient: (pid: number) => call<void>("show_client", { pid }, () => undefined),
+  closeClient: (pid: number) => call<void>("close_client", { pid }, () => { demoClients = demoClients.filter((client) => client.pid !== pid); }),
   /** Opens one more Roblox client, signed in as Roblox itself remembers. */
-  openRobloxClient: () => call<void>("open_roblox_client", {}, () => { demoClients += 1; }),
+  openRobloxClient: () => call<void>("open_roblox_client", {}, () => { demoClients.push({ pid: Date.now(), openSeconds: 0 }); }),
   writeLog,
   /** The custom theme CSS. */
   getTheme: () => call<string>("get_theme", {}, () => demoTheme),

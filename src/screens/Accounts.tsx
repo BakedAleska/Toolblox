@@ -132,7 +132,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     void saveNote({ ...note, tagIds: [...note.tagIds.filter((id) => id !== tag.id), ...on ? [tag.id] : []] });
   };
   const saveTag = (tag: AccountTag) => patchSettings("tags", tags.some(({ id }) => id === tag.id) ? tags.map((current) => current.id === tag.id ? tag : current) : [...tags, tag]);
-  const deleteTag = (tag: AccountTag) => confirm({ title: `Delete ${tag.name}?`, message: "Deletes the tag from every account and note, in every game. The accounts and notes stay on this device.", action: "Delete", danger: true,
+  const deleteTag = (tag: AccountTag) => confirm({ title: `Delete ${tag.name}?`, message: "Any accounts and notes using this tag will have it removed, in every game.", action: "Delete", danger: true,
     run: async () => { if (await patchSettings("tags", tags.filter(({ id }) => id !== tag.id))) done(`Deleted ${tag.name}.`); } });
   const tagLine = (account: Account) => tagsOf(account).map((tag) => <TagChip key={tag.id} tag={tag} save={saveTag} remove={() => setTag(account, tag, false)} />);
   const inView = sorted.filter((entry) => isNote(entry) || view.account(entry));
@@ -271,7 +271,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
       </Button>
     </Hint>
     <AddMenu tags={tags} adding={adding} addAccount={() => void addAccount()} addGroup={() => newGroup([])} addNote={() => { setSearch(""); setDrafting(true); }}
-      addTag={async (tag) => { if (await saveTag(tag)) done(`Created the ${tag.name} tag.`); }} />
+      addTag={async (tag) => { if (await saveTag(tag)) done(`Created the ${tag.name} tag.`); }} removeTag={deleteTag} />
     {noteSection}
   </>}>
     {selecting && <Panel className="flex animate-in items-center gap-1 py-2 pr-2 pl-3 fade-in-0 slide-in-from-top-1">
@@ -389,8 +389,8 @@ function TagChip({ tag, save, remove }: { tag: AccountTag; save: (tag: AccountTa
   </DropdownMenu>;
 }
 
-/** The Add button's menu: an account, group, note, or tag. */
-function AddMenu({ tags, adding, addAccount, addGroup, addNote, addTag }: { tags: AccountTag[]; adding: boolean; addAccount: () => void; addGroup: () => void; addNote: () => void; addTag: (tag: AccountTag) => void }) {
+/** The Add button's menu: an account, group, note, or tag. The tag menu also lists every tag, each with a button that deletes it. */
+function AddMenu({ tags, adding, addAccount, addGroup, addNote, addTag, removeTag }: { tags: AccountTag[]; adding: boolean; addAccount: () => void; addGroup: () => void; addNote: () => void; addTag: (tag: AccountTag) => void; removeTag: (tag: AccountTag) => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const name = text.trim();
@@ -415,6 +415,11 @@ function AddMenu({ tags, adding, addAccount, addGroup, addNote, addTag }: { tags
           <Input ref={field} value={text} maxLength={30} placeholder="Tag name" aria-label="Tag name" className="h-7 text-xs"
             onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { typeInMenu(event); if (event.key === "Enter") { event.preventDefault(); create(); } }} />
           <DropdownMenuItem disabled={!name || exists} onClick={create}><Plus />{exists ? "Tag already exists" : "Create tag"}</DropdownMenuItem>
+          {tags.length > 0 && <DropdownMenuSeparator />}
+          {tags.map((tag) => <div key={tag.id} className="flex items-center gap-2 pl-2 text-sm">
+            {swatch(tag.color)}<span className="min-w-0 flex-1 truncate">{tag.name}</span>
+            <DropdownMenuItem aria-label={`Delete ${tag.name}`} title="Delete" className="size-7 shrink-0 justify-center p-0 text-muted-foreground" onClick={() => removeTag(tag)}><X /></DropdownMenuItem>
+          </div>)}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </DropdownMenuContent>

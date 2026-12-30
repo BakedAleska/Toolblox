@@ -363,6 +363,8 @@ pub fn run() {
             #[cfg(not(feature = "sparrow"))]
             account_commands::search_places,
             #[cfg(not(feature = "sparrow"))]
+            account_commands::get_recent_place_icons,
+            #[cfg(not(feature = "sparrow"))]
             account_commands::get_online_friends,
             #[cfg(not(feature = "sparrow"))]
             account_commands::search_players,
@@ -403,7 +405,9 @@ pub fn run() {
             app_commands::open_data_folder,
             app_commands::close_all_clients,
             app_commands::open_roblox_client,
-            app_commands::roblox_client_count,
+            app_commands::roblox_clients,
+            app_commands::show_client,
+            app_commands::close_client,
             app_commands::write_log,
             app_commands::get_theme,
             app_commands::save_theme,

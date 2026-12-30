@@ -1766,10 +1766,24 @@ pub fn open_roblox_client(runtime: State<'_, Runtime>) -> Result<(), String> {
     opened
 }
 
-/// Returns how many Roblox clients are running.
+/// Returns the running Roblox clients, the longest open first.
 #[tauri::command(async)]
-pub fn roblox_client_count() -> Result<usize, String> {
-    crate::roblox_process::roblox_pids().map(|pids| pids.len())
+pub fn roblox_clients() -> Result<Vec<crate::roblox_process::Client>, String> {
+    crate::roblox_process::clients()
+}
+
+/// Brings one Roblox client's window to the front. Windows only.
+#[tauri::command(async)]
+pub fn show_client(pid: u32) -> Result<(), String> {
+    crate::roblox_process::show(pid)
+}
+
+/// Closes one Roblox client, force-closing it if it doesn't close normally.
+#[tauri::command(async)]
+pub fn close_client(pid: u32) -> Result<(), String> {
+    crate::roblox_process::close(pid)?;
+    log::info!("Closed a Roblox client");
+    Ok(())
 }
 
 /// Closes every running Roblox client, force-closing any that don't close normally, and returns

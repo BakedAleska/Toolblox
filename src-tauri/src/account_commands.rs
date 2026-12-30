@@ -369,6 +369,38 @@ pub async fn place_exists(place_id: String, runtime: State<'_, Runtime>) -> Resu
         .map_err(command_error)
 }
 
+/// Returns icon URLs for the recent games, by place ID. Games whose icon can't be loaded are left
+/// out.
+#[tauri::command]
+pub async fn get_recent_place_icons(
+    runtime: State<'_, Runtime>,
+) -> Result<BTreeMap<String, String>, String> {
+    let settings = runtime.storage.load_settings().map_err(command_error)?;
+    let lookups: Vec<_> = settings
+        .recent_places
+        .into_iter()
+        .filter(|place| !place.place_id.starts_with('@'))
+        .take(crate::models::RECENT_PLACES_LIMIT)
+        .map(|place| {
+            let client = runtime.client.clone();
+            tauri::async_runtime::spawn(async move {
+                let universe = crate::roblox::fetch_place_universe(&client, &place.place_id).await;
+                Some((place.place_id, universe.ok()??))
+            })
+        })
+        .collect();
+    let mut universes = BTreeMap::new();
+    for lookup in lookups {
+        universes.extend(lookup.await.ok().flatten());
+    }
+    let ids = universes.values().copied().collect();
+    let icons = crate::roblox::fetch_game_icons(&runtime.client, &ids).await;
+    Ok(universes
+        .into_iter()
+        .filter_map(|(place_id, universe)| Some((place_id, icons.get(&universe)?.clone())))
+        .collect())
+}
+
 /// Searches Roblox for games by name, for the place fields.
 #[tauri::command]
 pub async fn search_places(

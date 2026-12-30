@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, ExternalLink, House, LayoutDashboard, Minimize2, Monitor, Moon, PictureInPicture2, Proportions, Puzzle, Settings as SettingsIcon, ShieldAlert, Sun, Users } from "lucide-react";
+import { AppWindow, ArrowLeft, ExternalLink, LayoutDashboard, Minimize2, Monitor, Moon, PictureInPicture2, Proportions, Puzzle, Settings as SettingsIcon, ShieldAlert, Sun, Users } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./index.css";
 import { Button } from "@/components/ui/button";
@@ -13,22 +13,25 @@ import { cn } from "@/lib/utils";
 import { SIDEBAR_COLLAPSED, accountName, accountsForGame, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth, settingsLoaded, settingsSaveEnded, shownSettings, stepSidebarWidth, type SettingsSync } from "@/logic";
 import { Accounts } from "@/screens/Accounts";
 import { Dashboard } from "@/screens/Dashboard";
-import { Home } from "@/screens/Home";
 import { MiniWindow } from "@/screens/Mini";
 import { ChangelogScreen, showChangelogAfterUpdate } from "@/screens/Changelog";
 import { GroupEditor } from "@/screens/Groups";
 import { PlaceSearch, searchDestinationToJoin } from "@/screens/PlaceSearch";
 import { CustomCssScreen } from "@/screens/Themes";
 import { LogScreen, SettingsScreen, WidgetSettingsTab } from "@/screens/Settings";
-import { WidgetContextMenu, useWidgetActions, useWidgetHasSettings } from "@/screens/WidgetMenu";
+import { WidgetContextMenu, useWidgetHasSettings, useWidgetNavigation } from "@/screens/WidgetMenu";
 import { Widgets } from "@/screens/Widgets";
+import { SparrowHome } from "@/sparrow/Home";
+import { SparrowSettings } from "@/sparrow/Settings";
+import { SparrowShell } from "@/sparrow/Shell";
+import { SparrowWidgets } from "@/sparrow/Widgets";
 import { EmptyState, IconButton, Modal, Screen, ScreenTools, Spinner, WidgetFrame, WidgetLogo, type ConfirmRequest, type ScreenProps, failure } from "@/shared";
 import { WidgetBoundary, WidgetPageContext, WidgetSlot, syncWidgetHost, syncWidgetModules, useWidgetRegistry, type CoreScreen } from "@/widgets/host";
 import type { AppRoute, AppState, Settings, StartupStatus, ThemeMode, WidgetSummary } from "@/types";
 
 const coreRoutes = [
-  { route: "/" as const, label: homeTitle, icon: hasAccounts ? LayoutDashboard : House },
-  ...hasAccounts ? [{ route: "/accounts" as const, label: "Accounts", icon: Users }] : [],
+  { route: "/" as const, label: homeTitle, icon: LayoutDashboard },
+  { route: "/accounts" as const, label: "Accounts", icon: Users },
   { route: "/widgets" as const, label: "Widgets", icon: Puzzle },
   { route: "/settings" as const, label: "Settings", icon: SettingsIcon },
 ];
@@ -320,14 +323,15 @@ function App() {
     const entry = registry.screens.get(name);
     return entry && <WidgetBoundary widgetId={entry.widgetId}><entry.value /></WidgetBoundary>;
   };
+  const SettingsPage = hasAccounts ? SettingsScreen : SparrowSettings;
   let screen: ReactNode;
-  if (route === "/") screen = replaced("dashboard") || (hasAccounts ? <Dashboard {...props} /> : <Home {...props} />);
+  if (route === "/") screen = replaced("dashboard") || (hasAccounts ? <Dashboard {...props} /> : <SparrowHome {...props} />);
   else if (hasAccounts && route === "/accounts") screen = replaced("accounts") || <Accounts {...props} />;
   else if (hasAccounts && route === "/accounts/places") screen = <PlaceSearch {...props} kind="games" />;
   else if (hasAccounts && route === "/accounts/players") screen = <PlaceSearch {...props} kind="players" />;
   else if (hasAccounts && route === "/accounts/group") screen = <GroupEditor {...props} />;
-  else if (route === "/widgets") screen = replaced("widgets") || <Widgets {...props} />;
-  else if (route === "/settings") screen = <SettingsScreen {...props} themes={themes} />;
+  else if (route === "/widgets") screen = replaced("widgets") || (hasAccounts ? <Widgets {...props} /> : <SparrowWidgets {...props} />);
+  else if (route === "/settings") screen = <SettingsPage {...props} themes={themes} />;
   else if (route === "/settings/css") screen = <CustomCssScreen {...props} themes={themes} />;
   else if (route === "/settings/log") screen = <LogScreen {...props} />;
   else if (route === "/settings/changelog") screen = <ChangelogScreen {...props} />;
@@ -335,26 +339,33 @@ function App() {
     const match = route.match(/^\/widgets\/([\w-]+)(\/settings)?$/);
     const widget = match ? state.installedWidgets.find(({ id }) => id === match[1]) : undefined;
     screen = !widget?.enabled || state.safeMode ? <NotFound navigate={navigate} />
-      : match?.[2] ? <SettingsScreen {...props} themes={themes} widgetId={widget.id} />
+      : match?.[2] ? <SettingsPage {...props} themes={themes} widgetId={widget.id} />
       : <WidgetHost widget={widget} {...props} />;
   }
 
+  const page = <>
+    {state.safeMode && <div className="flex items-center gap-3 border-b bg-warning/10 px-6 py-2 text-sm" role="status">
+      <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
+      <span className="flex-1">Safe mode is on. Widgets and the custom theme are disabled for this session.</span>
+      <Button variant="outline" size="sm" onClick={() => void bridge.restartApp(false)}>Restart normally</Button>
+    </div>}
+    <main key={pageKey} data-page={pageOf(route)} className={cn("min-h-0 flex-1", !revealing && "animate-in duration-300 ease-enter fade-in-0 slide-in-from-bottom-3 motion-reduce:animate-none")} id="main-content">
+      <ErrorBoundary scope={`page ${route}`} resetKey={route} fallback={(error, reset) => <PageError error={error} reset={reset} home={() => navigate("/")} />}>{screen}</ErrorBoundary>
+    </main>
+  </>;
+  const overlays = <>
+    {confirm && <ConfirmDialog request={confirm} open={confirmOpen} close={() => setConfirmOpen(false)} notify={notify} />}
+    <Toaster {...toasts} side={state.settings.sidebarPosition === "right" ? "left" : "right"} copyLogs={copyLogs(notify)} />
+  </>;
+  if (!hasAccounts) return <TooltipProvider delay={400}><SparrowShell {...props} route={route}>{page}{overlays}</SparrowShell></TooltipProvider>;
   return <TooltipProvider delay={400}><ScreenTools.Provider value={(tools, iconTools) => <HeaderTools themeMode={state.settings.themeMode} patchSettings={patchSettings} openMini={props.openMini} icons={iconTools} extra={tools} />}>
     <div className={cn("relative flex h-full", state.settings.sidebarPosition === "right" && "flex-row-reverse")}>
       <Sidebar {...props} route={route} />
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {state.safeMode && <div className="flex items-center gap-3 border-b bg-warning/10 px-6 py-2 text-sm" role="status">
-          <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
-          <span className="flex-1">Safe mode is on. Widgets and the custom theme are disabled for this session.</span>
-          <Button variant="outline" size="sm" onClick={() => void bridge.restartApp(false)}>Restart normally</Button>
-        </div>}
-        <main key={pageKey} data-page={pageOf(route)} className={cn("min-h-0 flex-1", !revealing && "animate-in duration-300 ease-enter fade-in-0 slide-in-from-bottom-3 motion-reduce:animate-none")} id="main-content">
-          <ErrorBoundary scope={`page ${route}`} resetKey={route} fallback={(error, reset) => <PageError error={error} reset={reset} home={() => navigate("/")} />}>{screen}</ErrorBoundary>
-        </main>
+        {page}
         <span className="pointer-events-none absolute right-2 bottom-1 z-10 text-xs text-muted-foreground opacity-50 select-none">v{state.version}{state.channel === "canary" ? "-canary" : ""}</span>
       </div>
-      {confirm && <ConfirmDialog request={confirm} open={confirmOpen} close={() => setConfirmOpen(false)} notify={notify} />}
-      <Toaster {...toasts} side={state.settings.sidebarPosition === "right" ? "left" : "right"} copyLogs={copyLogs(notify)} />
+      {overlays}
     </div>
   </ScreenTools.Provider></TooltipProvider>;
 }
@@ -400,29 +411,13 @@ function HeaderTools({ themeMode, patchSettings, openMini, icons, extra }: Pick<
     {icons}
     <IconButton label={`Theme: ${theme.label}`} className="text-muted-foreground" onClick={() => void patchSettings("themeMode", nextTheme.mode)}>{theme.icon}</IconButton>
     {!isDemo() && <IconButton label="Resize to default aspect ratio" className="text-muted-foreground" onClick={() => void bridge.snapWindow()}><Proportions /></IconButton>}
-    {hasAccounts && !isDemo() && <IconButton label="Open mini mode" className="text-muted-foreground" onClick={openMini}><Minimize2 /></IconButton>}
+    {!isDemo() && <IconButton label="Open mini mode" className="text-muted-foreground" onClick={openMini}><Minimize2 /></IconButton>}
   </div>;
 }
 
 function Sidebar({ route, ...props }: ScreenProps & { route: AppRoute }) {
-  const { state, navigate, refresh, notify, done, confirm } = props;
-  const actions = useWidgetActions(props, async (_id, action, message, success) => {
-    try { await action(); if (success) done(success); await refresh(); }
-    catch (error) { notify(failure(`${message} Does retrying help?`, error)); }
-  });
-  /** Asks to enable a disabled widget, then opens its page. */
-  const enableAndOpen = (widget: WidgetSummary) => confirm({ scale: "small", title: `Enable ${widget.name}?`, message: "This widget is disabled. Enabling it opens its page.", action: "Enable", run: async () => {
-    try { await bridge.setWidgetEnabled(widget.id, true); await refresh(); navigate(`/widgets/${widget.id}`); }
-    catch (error) { notify(failure(`${widget.name} couldn't be enabled. Does retrying help?`, error)); }
-  } });
-  /** The page shown before the last first click on a row, which a double-click returns to. */
-  const cameFrom = useRef<AppRoute>(route);
-  /** Leaves a widget's page, which the first click opened, and disables the widget. */
-  const disable = (widget: WidgetSummary) => {
-    const page = `/widgets/${widget.id}`;
-    navigate(cameFrom.current === page || cameFrom.current.startsWith(`${page}/`) ? "/widgets" : cameFrom.current);
-    actions(widget).find(({ id }) => id === "toggle")?.run();
-  };
+  const { state, navigate } = props;
+  const { actions, enableAndOpen, disable, cameFrom } = useWidgetNavigation(props, route);
   const [saved, setWidth] = useState(readSidebarWidth);
   const [dragging, setDragging] = useState(false);
   const [viewport, setViewport] = useState(window.innerWidth);

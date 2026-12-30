@@ -231,6 +231,9 @@ export interface AppState {
   popouts: string[];
 }
 
+/** A running Roblox client. */
+export type RobloxClient = { pid: number; openSeconds: number | null };
+
 export type AppRoute = "/" | "/accounts" | "/accounts/places" | "/accounts/players" | "/accounts/group" | "/widgets" | "/settings" | "/settings/css" | "/settings/log" | "/settings/changelog" | `/widgets/${string}`;
 
 export type StartupStatus =

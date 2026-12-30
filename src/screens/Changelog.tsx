@@ -3,9 +3,11 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { inline, releases, type ChangelogBlock } from "@/changelog";
-import { homeTitle } from "@/edition";
+import { hasAccounts, homeTitle } from "@/edition";
 import { EmptyState, IconButton, Panel, Screen, type ScreenProps } from "@/shared";
+import { column } from "@/sparrow/Screen";
 
 /** Set when the next changelog page opens because Toolblox was just updated. */
 let openedAfterUpdate = false;
@@ -36,7 +38,7 @@ export function ChangelogScreen({ state, navigate }: ScreenProps) {
     ? <IconButton label={`Back to ${homeTitle.toLowerCase()}`} onClick={() => navigate("/")}><ArrowLeft /></IconButton>
     : <IconButton label="Back to settings" onClick={() => navigate("/settings")}><ArrowLeft /></IconButton>;
 
-  return <Screen title={afterUpdate ? "What's new" : "Changelog"} actions={back} tools={<>
+  return <Screen title={afterUpdate ? "What's new" : "Changelog"} className={hasAccounts ? undefined : column} actions={back} tools={<>
     {releases.length > 1 && <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="w-36 justify-between font-normal" aria-label={`Version: ${release?.title ?? ""}`} />}>
         <span className="truncate">{release?.title}</span><ChevronDown className="text-muted-foreground" />
@@ -55,7 +57,7 @@ export function ChangelogScreen({ state, navigate }: ScreenProps) {
         {release.date && <span className="text-xs text-muted-foreground">{release.date}</span>}
         {release.version === state.version && <Badge variant="outline" className="text-muted-foreground">Installed</Badge>}
       </div>
-      <div className="grid items-start gap-3 @5xl:grid-cols-2 @[110rem]:grid-cols-3">
+      <div className={cn("grid items-start", hasAccounts ? "gap-3 @5xl:grid-cols-2 @[110rem]:grid-cols-3" : "max-w-2xl gap-4 divide-y")}>
         {release.sections.map((section, index) => <Panel key={index} className="grid gap-2 p-4">
           {section.map((block, blockIndex) => <Block key={blockIndex} block={block} />)}
         </Panel>)}

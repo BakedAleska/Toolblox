@@ -66,7 +66,12 @@ widgets, no accounts), and Toolblox Canary (the full app's development build, no
 - Design for the default 900×500 window first. Larger windows get more columns, not more
   whitespace: `Screen` is a container capped at `max-w-[120rem]`, and pages switch layout with
   `@5xl:` and wider container queries. The sidebar is user-resizable and snaps to icon-only when
-  dragged narrow.
+  dragged narrow. Sparrow has its own layout, described below.
+- Toolblox Sparrow's interface is in `src/sparrow/`, chosen by `hasAccounts`. It's lighter than
+  Toolblox: an icon-only sidebar of fixed width, a status bar for anything true on every page, and a
+  slim title row. Its own pages use the shared `column` width (Home is wider, with two columns) and group with space and dividers, not
+  `Panel`. Give each page one primary action, state each fact once, and describe a row only when its
+  label would mislead. `brand` marks multi Roblox as on and the open clients, and nothing else.
 - Menus opened from a field sit flush with that field: pass the field as `anchor` to
   `DropdownMenuContent`, align to its start, match its width (`className="min-w-0"`), and pass
   `arrow={false}`. Other menus keep the arrow that points at their trigger.

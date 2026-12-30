@@ -1117,8 +1117,9 @@ pub async fn search_places(client: &reqwest::Client, query: &str) -> Vec<PlaceMa
         return Vec::new();
     };
     let mut matches = parse_search_response(&body);
+    let universe_ids = matches.iter().map(|place| place.universe_id).collect();
     let (icons, details) = tokio::join!(
-        fetch_game_icons(client, &matches),
+        fetch_game_icons(client, &universe_ids),
         fetch_game_details(client, &matches)
     );
     for place in &mut matches {
@@ -1187,15 +1188,15 @@ fn search_request(client: &reqwest::Client, query: &str) -> reqwest::RequestBuil
     ])
 }
 
-/// Looks up icons for the matches' universes. Failures return no icons because they're display-only.
-async fn fetch_game_icons(
+/// Looks up icons by universe. Failures return no icons because they're display-only.
+pub async fn fetch_game_icons(
     client: &reqwest::Client,
-    matches: &[PlaceMatch],
+    universe_ids: &BTreeSet<u64>,
 ) -> BTreeMap<u64, String> {
-    let ids = matches
+    let ids = universe_ids
         .iter()
-        .filter(|place| place.universe_id > 0)
-        .map(|place| place.universe_id.to_string())
+        .filter(|id| **id > 0)
+        .map(u64::to_string)
         .collect::<Vec<_>>()
         .join(",");
     if ids.is_empty() {

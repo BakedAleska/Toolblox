@@ -20,11 +20,13 @@ describe("edition", () => {
     const state = await bridge.getAppState();
     expect(state).toMatchObject({ edition: "sparrow", channel: "stable", accounts: [], recentPlaces: [], settings: { multiInstance: true, groups: [], tags: [], notes: [] } });
     expect(JSON.stringify([state.installedWidgets, state.catalogue])).not.toMatch(/accounts|roblox\.join/);
-    const count = await bridge.robloxClientCount();
+    const count = (await bridge.robloxClients()).length;
     await bridge.openRobloxClient();
-    expect(await bridge.robloxClientCount()).toBe(count + 1);
-    expect(await bridge.closeAllClients()).toBe(count + 1);
-    expect(await bridge.robloxClientCount()).toBe(0);
+    const clients = await bridge.robloxClients();
+    expect(clients).toHaveLength(count + 1);
+    await bridge.closeClient(clients[0].pid);
+    expect(await bridge.closeAllClients()).toBe(count);
+    expect(await bridge.robloxClients()).toEqual([]);
   });
 
   it.each([["sparrow", 0, 1], ["canary", 1, 0]])("in %s, a widget's join reaches the app or says why it can't", async (mode, joins, messages) => {

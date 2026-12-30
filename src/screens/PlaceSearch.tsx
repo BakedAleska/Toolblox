@@ -275,8 +275,15 @@ function ResultSkeletons({ icon, tonal = false }: { icon: string; tonal?: boolea
   </div>;
 }
 
+/** The last loaded icons of recent games, shown while they load again. */
+let recentIcons: Record<string, string> = {};
+
 /** The recent games or players, with the default first, shown before anything is typed. */
 function Recent({ state, refresh, notify, choose, players, empty }: ScreenProps & { choose: (target: string) => void; players: boolean; empty: ReactNode }) {
+  const [icons, setIcons] = useState(recentIcons);
+  useEffect(() => {
+    if (!players) void bridge.getRecentPlaceIcons().then((loaded) => { recentIcons = { ...recentIcons, ...loaded }; setIcons(recentIcons); }).catch(() => undefined);
+  }, [players]);
   const recent = state.recentPlaces.filter((place) => (targetUserId(place.placeId) !== undefined) === players);
   if (!recent.length) return empty;
   const forget = (placeId: string) => bridge.forgetRecentPlace(placeId).then(refresh).catch((error) => notify(failure(`The place wasn't removed. Does retrying help?`, error)));
@@ -287,7 +294,7 @@ function Recent({ state, refresh, notify, choose, players, empty }: ScreenProps 
         const label = placeLabel(state, place.placeId);
         return <div key={place.placeId} className={cn("flex items-center gap-1 rounded-xl pr-2", players ? "bg-muted/50" : "bg-card ring-1 ring-foreground/8")}>
           <button type="button" onClick={() => choose(place.placeId)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-            <span className={cn("grid size-8 shrink-0 place-items-center bg-muted text-muted-foreground", players ? "rounded-full" : "rounded-lg")} aria-hidden="true">{players ? <UserRound className="size-4" /> : <Gamepad2 className="size-4" />}</span>
+            <span className={cn("grid size-8 shrink-0 place-items-center overflow-hidden bg-muted text-muted-foreground", players ? "rounded-full" : "rounded-lg")} aria-hidden="true">{players ? <UserRound className="size-4" /> : icons[place.placeId] ? <img src={icons[place.placeId]} alt="" className="size-full object-cover" /> : <Gamepad2 className="size-4" />}</span>
             <span className="min-w-0 flex-1 truncate text-sm font-medium" title={label}>{players ? label : place.name || "Unknown game"}</span>
             {place.placeId === state.settings.placeId && <Badge variant="outline">Current</Badge>}
             {!players && <span className="shrink-0 font-mono text-xs text-muted-foreground">{place.placeId}</span>}

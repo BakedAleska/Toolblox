@@ -2,6 +2,8 @@ import { Gamepad2, UserRound } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { bridge } from "@/bridge";
+import { hasAccounts } from "@/edition";
+import { SparrowScreen } from "@/sparrow/Screen";
 import { accountName, opaqueSquare, parseJoinTarget, targetUserId } from "@/logic";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -104,10 +106,12 @@ export const permissionSummary = (permissions: string[]) => permissions.map((per
  */
 export const ScreenTools = createContext<(tools?: ReactNode, iconTools?: ReactNode) => ReactNode>(() => null);
 
+export type ScreenLayoutProps = { title: string; actions?: ReactNode; tools?: ReactNode; iconTools?: ReactNode; toolbar?: ReactNode; children: ReactNode; className?: string };
+
 /** Scrolling page with a sticky header. The column is a container, so pages switch to more columns
  * with `@5xl:` and wider queries as the window grows, and caps at 120rem on very wide screens. The
  * header keeps a gap below it so scrolled content doesn't meet its edge. */
-export function Screen({ title, actions, tools: pageTools, iconTools, toolbar, children, className }: { title: string; actions?: ReactNode; tools?: ReactNode; iconTools?: ReactNode; toolbar?: ReactNode; children: ReactNode; className?: string }) {
+function ToolbloxScreen({ title, actions, tools: pageTools, iconTools, toolbar, children, className }: ScreenLayoutProps) {
   const tools = useContext(ScreenTools)(pageTools, iconTools);
   return <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
     <div data-slot="screen" className={cn("@container mx-auto flex min-h-full max-w-[120rem] flex-col gap-2 px-6 pb-6", className)}>
@@ -124,6 +128,9 @@ export function Screen({ title, actions, tools: pageTools, iconTools, toolbar, c
     </div>
   </div>;
 }
+
+/** The layout of a page, as this app draws it. */
+export const Screen = hasAccounts ? ToolbloxScreen : SparrowScreen;
 
 export function Panel({ className, ...props }: ComponentProps<"div">) {
   return <div data-slot="panel" className={cn("rounded-xl bg-card ring-1 ring-foreground/8", className)} {...props} />;
@@ -303,7 +310,7 @@ export function PresenceMark({ account, className, small = false }: { account: A
 
 export function SettingRow({ title, description, control }: { title: string; description?: string; control: (labelId: string, descriptionId?: string) => ReactNode }) {
   const id = useId();
-  return <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+  return <div data-slot="setting-row" className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
     <div className="min-w-0 flex-1 basis-40">
       <p id={`${id}-t`} className="text-sm font-medium">{title}</p>
       {description && <p id={`${id}-d`} className="text-xs text-muted-foreground">{description}</p>}

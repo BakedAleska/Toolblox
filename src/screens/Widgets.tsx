@@ -96,11 +96,11 @@ function WidgetCard({ name, logoUrl, bannerUrl, meta, description, permissions, 
   const [clipped, setClipped] = useState(false);
   const [reading, setReading] = useState(false);
   useLayoutEffect(() => { const el = text.current; if (el) setClipped(el.scrollHeight > el.clientHeight + 1); }, [description]);
-  return <Panel className={cn("group/card relative isolate flex aspect-square w-64 flex-col overflow-hidden", lift, className)}>
+  return <Panel className={cn("group/card relative isolate flex min-h-64 w-64 flex-col overflow-hidden", lift, className)}>
     <div className={cn("absolute inset-x-0 top-0 -z-10 h-16 overflow-hidden bg-muted mask-[linear-gradient(to_bottom,black,transparent)] transition-[filter]", !active && "grayscale")} aria-hidden="true">
       {banner && <img src={banner} alt="" className="size-full object-cover transition-transform duration-700 ease-enter group-hover/card:scale-110" onError={() => setBannerFailed(true)} />}
     </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pt-8 pb-4">
+    <div className="flex flex-1 flex-col gap-2 px-4 pt-8 pb-4">
       <div className="flex shrink-0 items-end gap-3">
         <span className={cn("grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted text-muted-foreground ring-4 ring-card transition-[opacity,rotate,scale] duration-500 ease-spring group-hover/card:scale-105 group-hover/card:-rotate-3", !active && "opacity-50")} aria-hidden="true">
           {logo ? <WidgetLogo url={logo} className="size-full object-cover" onError={() => setFailed(true)} /> : <Puzzle className="size-7" />}
@@ -111,9 +111,9 @@ function WidgetCard({ name, logoUrl, bannerUrl, meta, description, permissions, 
         <p className="truncate font-semibold tracking-tight">{name}</p>
         {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
       </div>
-      <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
+      <div className="flex-1 space-y-1">
         <div className="group/text relative">
-          <p ref={text} className={cn("line-clamp-2 text-sm text-muted-foreground", clipped && "transition-colors group-hover/text:text-foreground")}>{description || "No description."}</p>
+          <p ref={text} className={cn("max-h-15 overflow-hidden text-sm text-muted-foreground", clipped && "mask-b-from-50% transition-colors group-hover/text:text-foreground")}>{description || "No description."}</p>
           {clipped && <button type="button" className="absolute inset-0 cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Read the full description of ${name}`} onClick={() => setReading(true)} />}
         </div>
         <p className="line-clamp-1 text-xs text-muted-foreground/80">{access(permissions)}</p>

@@ -19,9 +19,6 @@ import type { AccountGroup, AccountTag, Note, TagColor } from "@/types";
 /** Fades a row control in while the row is hovered or focused. Touch screens always show it. */
 const reveal = "opacity-0 transition-opacity duration-200 motion-reduce:transition-none group-hover:opacity-100 group-has-focus-visible:opacity-100 group-has-data-popup-open:opacity-100 pointer-coarse:opacity-100";
 
-/** Like `reveal`, but the control also takes no room, and cancels its row gap, until shown. Sized for `icon-xs`. */
-const revealWidth = "-ml-2 w-0 overflow-hidden opacity-0 transition-[margin,width,opacity] duration-200 motion-reduce:transition-none group-hover:ml-0 group-hover:w-6 group-hover:opacity-100 group-has-focus-visible:ml-0 group-has-focus-visible:w-6 group-has-focus-visible:opacity-100 group-has-data-popup-open:ml-0 group-has-data-popup-open:w-6 group-has-data-popup-open:opacity-100 pointer-coarse:ml-0 pointer-coarse:w-6 pointer-coarse:opacity-100";
-
 /** Each tag color's swatch class, from the theme's `--tag-*` tokens. */
 const tagColors: Record<TagColor, string> = { gray: "bg-tag-gray", red: "bg-tag-red", orange: "bg-tag-orange", yellow: "bg-tag-yellow", green: "bg-tag-green", blue: "bg-tag-blue" };
 
@@ -299,7 +296,6 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
           </>}
           inline={<>
             {account.displayName && account.displayName !== account.name && <span className="truncate text-xs text-muted-foreground">@{account.name}</span>}
-            <TagPicker account={account} tags={tags} has={(tag) => tagsOf(account).includes(tag)} toggle={(tag, on) => setTag(account, tag, on)} remove={deleteTag} className={revealWidth} />
             {nextJoin[account.id] && <Hint label={`Next join only: ${nextJoin[account.id].name}. Then ${account.placeId ? placeLabel(state, account.placeId) : "the default destination"}.`}>
               <Badge variant="outline" className="min-w-0 shrink text-muted-foreground"><Repeat1 /><span className="truncate">{nextJoin[account.id].name}</span></Badge>
             </Hint>}
@@ -316,6 +312,7 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
                     onClick={() => { setMenuFor(undefined); searchDestinationFor(account.id); navigate("/accounts/places"); }}><MapPin /></IconButton>
                   {nextJoin[account.id] && <IconButton label="Clear the next join destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); setNextJoin(account.id); }}><Undo2 /></IconButton>}
                   {account.placeId && <IconButton label="Use default destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); void setAccountPlace(account, null); }}><MapPinOff /></IconButton>}
+                  <TagPicker account={account} tags={tags} has={(tag) => tagsOf(account).includes(tag)} toggle={(tag, on) => setTag(account, tag, on)} remove={deleteTag} />
                   {gameGroups.length ? <DropdownMenu>
                     <Hint label="Add to group"><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Add to group" />}><FolderInput /></DropdownMenuTrigger></Hint>
                     <DropdownMenuContent className="w-48">
@@ -328,9 +325,6 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
                     </DropdownMenuContent>
                   </DropdownMenu>
                     : <IconButton label="Add to a new group" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); newGroup([account.id]); }}><FolderInput /></IconButton>}
-                  <IconButton label="Copy username" size="icon-sm" className="text-muted-foreground"
-                    onClick={() => { setMenuFor(undefined); navigator.clipboard.writeText(account.name).then(() => done(`Copied @${account.name}.`), (error) => notify(failure(`The username wasn't copied. Does retrying help?`, error))); }}><Copy /></IconButton>
-                  {!account.sessionExpired && <IconButton label="Sign in again" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); void signIn(account.id); }}><KeyRound /></IconButton>}
                   <IconButton label="Remove" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => { setMenuFor(undefined); confirm({ title: `Remove ${accountName(account)}?`, message: "Removes the account and its saved session from this device.", action: "Remove", danger: true, run: async () => { await bridge.removeAccount(account.id); done(`Removed ${accountName(account)}.`); await refresh(); } }); }}><Trash2 /></IconButton>
                 </>)}
             {pinButton(account)}</div>
@@ -385,7 +379,7 @@ function TagChip({ tag, save, remove }: { tag: AccountTag; save: (tag: AccountTa
 }
 
 /** Adds tags to an account or note: type a name to create one, or check existing tags. Each tag can be deleted here. */
-function TagPicker({ account, tags, has, toggle, remove, className }: { account: Account; tags: AccountTag[]; has: (tag: AccountTag) => boolean; toggle: (tag: AccountTag, on: boolean) => void; remove: (tag: AccountTag) => void; className?: string }) {
+function TagPicker({ account, tags, has, toggle, remove }: { account: Account; tags: AccountTag[]; has: (tag: AccountTag) => boolean; toggle: (tag: AccountTag, on: boolean) => void; remove: (tag: AccountTag) => void }) {
   const [text, setText] = useState("");
   const name = text.trim();
   const shown = tags.filter((tag) => tag.name.toLowerCase().includes(name.toLowerCase()));
@@ -399,7 +393,7 @@ function TagPicker({ account, tags, has, toggle, remove, className }: { account:
   const field = useRef<HTMLInputElement>(null);
   /** The menu focuses its first item when it opens, so the field takes focus a frame later. */
   return <DropdownMenu onOpenChange={(open) => { if (open) requestAnimationFrame(() => field.current?.focus()); else setText(""); }}>
-    <Hint label="Add a tag"><DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className={cn("text-muted-foreground", className)} aria-label={`Tags for ${accountName(account)}`} />}><Tag /></DropdownMenuTrigger></Hint>
+    <Hint label="Add a tag"><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`Tags for ${accountName(account)}`} />}><Tag /></DropdownMenuTrigger></Hint>
     <DropdownMenuContent className="w-48">
       <Input ref={field} value={text} maxLength={30} placeholder="Find or create a tag" aria-label="Tag name" className="h-7 text-xs"
         onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { typeInMenu(event); if (event.key === "Enter") { event.preventDefault(); add(); } }} />

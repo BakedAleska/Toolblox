@@ -702,8 +702,9 @@ Accounts are ordered by `sortAccounts` from `logic.ts`: `last_played` sorts by `
 - an inline notes field (hidden in compact mode) that saves on blur through
   `bridge.updateAccountNotes`;
 - a **Join** button, or **Sign in again** when the session expired;
-- a menu with **Select** or **Deselect**, **Move up** and **Move down** (manual order only), **Set place…** or **Change
-  place…**, **Use default place** when an override exists, and **Remove**.
+- a **More actions** button that slides open **Move up** and **Move down** (manual order only), the
+  tag picker, **Set destination** or **Change destination**, **Use default destination** when an
+  override exists, **Add to group**, and **Remove**.
 
 Text notes have their own **Notes** section in the sticky header, so they stay on screen while the
 accounts scroll. Past a third of the window's height, the section scrolls on its own. `listEntries`

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["SERVICE"],"enum":["CredentialError"],"struct":["OsCredentialStore","Secret"],"trait":["CredentialStore"]};

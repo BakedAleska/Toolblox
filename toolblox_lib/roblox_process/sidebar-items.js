@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CLOSE_GRACE","CLOSE_TIMEOUT"],"fn":["clients","close","close_all","close_and_wait","closed_all_marker","closed_all_recently","note_closed_all","open_seconds","parse_elapsed","parse_tasklist","require_client","roblox_pids","show","signal"],"struct":["Client"]};

@@ -20,7 +20,7 @@ component reads.
 
 Toolblox and Toolblox Sparrow read the same tokens, so a theme exported from one can be imported into
 the other. Each app stores its own theme. Sparrow's Themes tab leaves out the tag colors, because it
-has no tags.
+has no tags, and adds `--brand`, the color that marks multi Roblox as on and the open clients. Toolblox doesn't use it.
 
 ## Where the code lives
 
@@ -92,6 +92,7 @@ opacity.
 | `--sidebar`, `--sidebar-*` | The sidebar and its items. |
 | `--success`, `--warning`, `--destructive` | Status colors. The interface never conveys status by color alone, so these can be changed freely. |
 | `--tag-gray`, `--tag-red`, `--tag-orange`, `--tag-yellow`, `--tag-green`, `--tag-blue` | Account tags. |
+| `--brand` | Multi Roblox while it's on, and the open clients, in Sparrow. |
 
 ### Style tokens
 

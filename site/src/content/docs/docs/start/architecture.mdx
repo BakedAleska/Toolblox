@@ -410,7 +410,8 @@ events for the widget to poll, and the first 200 stderr lines per start are logg
 | [`src/types.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/types.ts) | TypeScript shapes of `AppState`, `Account`, `Settings`, `WidgetSummary`, `CatalogueEntry`, `StartupStatus`, and `AppRoute`, matching the Rust DTOs. |
 | [`src/shared.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/shared.tsx) | App-level building blocks: `Screen`, `Panel`, `SectionTitle`, `IconButton`, `Spinner`, `Avatar`, `SwitchRow`, `ChoiceRow`, `StatTile`, `EmptyState`, `WidgetFrame`, and the `ScreenProps` type. |
 | [`src/logic.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/logic.ts) | Pure helpers: account names, relative times, sorting, place ID parsing, and sidebar width rules. Tested in `logic.test.ts`. |
-| [`src/screens/`](https://github.com/BakedAleska/Toolblox/tree/main/src/screens) | `Dashboard`, `Accounts`, `Widgets`, and `Settings` screens, and `Home`, Sparrow's first page. |
+| [`src/screens/`](https://github.com/BakedAleska/Toolblox/tree/main/src/screens) | `Dashboard`, `Accounts`, `Widgets`, and `Settings` screens in Toolblox. |
+| [`src/sparrow/`](https://github.com/BakedAleska/Toolblox/tree/main/src/sparrow) | Sparrow's sidebar, status bar, and screens. |
 | [`src/widgets/host.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/widgets/host.tsx) | The module widget host: the registry of screens, pages, settings pages, and slots; `createApi`; module loading and unloading; `WidgetBoundary` and `WidgetSlot`. |
 | [`src/components/ui/`](https://github.com/BakedAleska/Toolblox/tree/main/src/components/ui) | shadcn/ui components on Base UI, in the `base-nova` style. |
 | [`src/index.css`](https://github.com/BakedAleska/Toolblox/blob/main/src/index.css) | Tailwind CSS entry and theme tokens for light and dark modes. |

@@ -19,8 +19,10 @@ This page describes Toolblox. In Toolblox Sparrow, which has no account manager:
 
 - the first page is `Home` instead of the Dashboard;
 - there's no Accounts page, place search, group editor, mini mode, or Accounts tab in Settings;
-- the logo and the name in the sidebar, the update screen, and messages are Sparrow's, as Canary's
-  are in Canary.
+- the sidebar shows only icons, and a status bar replaces the tools in the page header. See
+  [Sparrow's interface](#sparrows-interface);
+- the logo and the name on the update screen and in messages are Sparrow's, as Canary's are in
+  Canary.
 
 Both come from one interface. `edition` in
 [`src/edition.ts`](https://github.com/BakedAleska/Toolblox/blob/main/src/edition.ts) holds the running
@@ -46,10 +48,10 @@ behind `hasAccounts` are left out of Sparrow's bundle. See
   - components/ui/ — shadcn/ui components on Base UI
   - screens/
     - Dashboard.tsx
-    - Home.tsx — Sparrow's first page
     - Accounts.tsx
     - Widgets.tsx
     - Settings.tsx
+  - sparrow/ — Sparrow's shell, first page, Widgets, and Settings
   - widgets/host.tsx — module loader, registry, slots, error boundary
 </FileTree>
 
@@ -379,7 +381,6 @@ The `Sidebar` component in `App.tsx` is an `<aside aria-label="Main navigation">
 
 - The edition's logo and, when not collapsed, its name.
 - A `<nav>` with the four core routes (Dashboard, Accounts, Widgets, Settings) using Lucide icons.
-  Sparrow has three: Home, Widgets, and Settings.
 - When any widget is installed, a "Widgets" heading (a divider when collapsed) followed by one item
   per installed widget, using the `Puzzle` icon and routing to `/widgets/<id>`. Disabled widgets
   appear as disabled buttons.
@@ -467,90 +468,79 @@ uses `state`, `navigate`, and `join`. It makes no bridge calls of its own.
 `relativeTime` in `logic.ts` produces "Never played", "Last played just now", or "Last played
 `n`m/h/d ago", accepting timestamps in seconds or milliseconds.
 
-### Home
-
-[`src/screens/Home.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Home.tsx) is the
-first page in Sparrow, at the same route as the Dashboard.
-
-| Section | Content |
-| --- | --- |
-| Multi Roblox `Panel` | A `Switch` for `multiInstance`, the number of open clients from `bridge.robloxClientCount` (counted every 5 seconds while the window is visible), **Close all clients**, and **Open Roblox**, which calls `bridge.openRobloxClient`. A note explains how to use several accounts on the platform. |
-| `dashboard.stats` slot | Widget stat tiles, in the same grid as on the Dashboard. |
-| Widgets | A button for each installed widget, and **Browse widgets**. |
-| `dashboard.sections` slot and iframe tiles | The same as on the Dashboard. |
-
 ### Accounts
 
 [`src/screens/Accounts.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Accounts.tsx)
-uses `state`, `refresh`, `notify`, `confirm`, `join`, `askPlace`, and `patchSettings`.
+is a toolbar, the notes, the account list, and the destination bar.
 
-**Header actions**, in order:
+**Toolbar**, in order:
 
 1. The `accounts.toolbar` slot.
-2. The default place field: a labelled input with a `MapPin` icon. It saves on blur (Enter blurs
-   it). An empty value clears `settings.placeId`; an unparseable value is reverted with "No place
-   ID found. Is the link complete?"; a place that `bridge.placeExists` rejects clears the field
-   with "Place `id` doesn't exist. Is the ID correct?". When no default is set, the icon, border,
-   and placeholder turn destructive, and an `sr-only` hint says "No default place set.". When
-   there are recent places, a chevron button opens a `DropdownMenu` anchored to the whole field
-   (`anchor={placeField}`, `align="start"`, `className="min-w-0"`) listing name and ID. Each item's remove button, or Delete or Backspace on the highlighted item,
-   calls `bridge.forgetRecentPlace`.
-3. A search field that filters accounts and text notes on names, text, and tags.
-4. The view button, which goes through **All**, **Pinned accounts**, **In game**, and **Groups**.
-5. **Add a note**, which opens an empty `NoteCard` in the **Notes** section.
-6. **Add**, which calls `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says
-   "Roblox sign-in window open." while it's running.
+2. A search field that filters accounts, groups, and text notes on names, text, and tags. Ctrl+F or
+   Cmd+F focuses it.
+3. The view button, which goes through **All**, **Pinned accounts**, **In game**, and **Groups**.
+4. **Add**, a menu with **Account**, **Group**, **Note**, and **Tag**. **Account** calls
+   `bridge.beginRobloxLogin()` and then refreshes. A hidden live region says "Roblox sign-in window
+   open." while it's running. **Note** opens an empty `NoteCard` in the **Notes** section. **Tag**
+   creates a tag, and lists every tag with a button that deletes it.
 
-**Selection bar**: double-clicking a row selects it, and while any row is selected a click toggles a
-row. A `Panel` then shows "`n` selected" (live), **Select all** (visible accounts, hidden once all
-are selected), **Join selected**, which calls `join([...selected])`, and a "Clear selection"
-`IconButton`. The row menu's **Select** or **Deselect** item is the keyboard path.
+**Selection bar**: **Select accounts** in the page header or double-clicking a row starts a
+selection, and while any row is selected a click toggles a row. A `Panel` then shows "`n` selected"
+(live), **Select all** (visible accounts, hidden once all are selected), **Join selected**, which
+calls `join([...selected])`, the `accounts.selection` slot, **Group the selected accounts**, and
+**Stop selecting**.
 
 **Rows**: accounts are ordered by `sortAccounts(accounts, settings.sortOrder)`: `manual` keeps the
 stored order, `alphabetical` compares display names with `localeCompare`, and `last_played` sorts
-by `lastPlayedAt`, falling back to `addedAt`. Each row is a `Panel` with:
+by `lastPlayedAt`, falling back to `addedAt`. Pinned accounts come first. Each row is an
+`AccountCard` with:
 
-- A grip handle when the sort order is `manual` and there's no search query. Dragging uses pointer
-  capture and `document.elementFromPoint` to find the target row (`data-account-id`), then calls
-  `patchSettings` with the new ID order for the current game in `accountOrders`.
-- A `Checkbox` while any row is selected, labelled "Select `name`".
+- A grip handle when the sort order is `manual`, there's no search query, and the view isn't **In
+  game**. Dragging uses pointer capture and `document.elementFromPoint` to find the target row
+  (`data-account-id`), then calls `patchSettings` with the new ID order for the current game in
+  `accountOrders`.
+- A `Checkbox` while selecting, labelled "Select `name`".
 - An `Avatar` when `showAvatars` is on (32 px in compact mode, 40 px otherwise).
-- The display name, `@username` when different, a place override `Badge` with a `MapPin`, and a
-  presence `Badge` ("In game: `game`", "Session expired", or "Status unavailable") whose dot uses
-  the same `presenceTone` colour as the avatar dot.
+- The display name, `@username` when different, a destination `Badge` when the account has its own,
+  and a presence `Badge`.
 - The `accounts.row` slot.
 - A notes `<textarea>` (hidden in compact mode) that grows with content via `field-sizing: content`
-  and saves with `bridge.updateAccountNotes` on blur when changed.
-- A **Join** button and a "More actions" `DropdownMenu` with **Move up** / **Move down** (manual
-  order only), **Set place…** / **Change place…** (PlaceDialog, saved with
-  `bridge.setAccountPlace`), **Use default place** when an override exists, and **Remove**, which
-  confirms and calls `bridge.removeAccount`.
+  and saves with `bridge.updateAccountNotes` on blur when changed, followed by the account's tags.
+- A "More actions" button that slides open **Move up** and **Move down** (manual order only), **Set
+  destination** or **Change destination**, **Use default destination** when the account has its own,
+  **Add a tag**, **Add to group**, and **Remove**, which confirms and calls `bridge.removeAccount`.
+- A pin button, and **Join**, which becomes **Cancel** during a join and **Sign in again** when the
+  session has expired.
 
 Text notes are `NoteCard` rows from
 [`src/screens/Notes.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Notes.tsx)
-in a **Notes** section at the end of the sticky header, capped at a third of the window's height, with tags, a pin, and a menu, but no checkbox or **Join** button. Pins, groups,
-notes, tags, destinations, and the manual order belong to the default destination's game.
+in a **Notes** section at the end of the sticky header, capped at a third of the window's height,
+with tags, a pin, and actions, but no checkbox or **Join** button. Pins, groups, notes, tags,
+destinations, and the manual order belong to the default destination's game.
 
-Empty states cover no accounts ("Accounts sign in through the official Roblox page. Passwords
-never reach Toolblox.") and no search results. The underlying commands are covered
-in [Accounts](/docs/app/accounts/).
+The **destination bar** stays at the bottom of the page. It shows the default destination's name and
+opens the destination search at `/accounts/places`.
+
+Empty states cover no accounts, no search results, and a view with nothing in it. The underlying
+commands are covered in [Accounts](/docs/app/accounts/).
 
 ### Widgets
 
 [`src/screens/Widgets.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/Widgets.tsx)
-uses `state`, `refresh`, `navigate`, `notify`, and `confirm`, plus `useWidgetRegistry()` for module
-load errors (`errors`) and registered settings components (`settingsPages`). A `working` set tracks
-which widget IDs have an action in flight; `run()` adds the ID, runs the action, refreshes, shows a
-"… Does retrying help?" toast on failure, and removes the ID.
+uses `useWidgetRegistry()` for module load errors and `useWidgetLibrary()` from
+[`src/screens/WidgetMenu.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/screens/WidgetMenu.tsx)
+for its actions. Sparrow's Widgets page uses the same two hooks. `useWidgetLibrary` keeps a `working`
+set of the widget IDs with an action in flight. Its `run()` adds the ID, runs the action, refreshes,
+shows a "… Does retrying help?" toast on failure, and removes the ID.
 
 | Section | Content |
 | --- | --- |
 | Errors | One destructive `Panel` per string in `state.widgetErrors` (widgets that failed to load in Rust). |
-| Installed | A `repeat(auto-fill, minmax(240px, 1fr))` grid of cards. Each card has the logo or a `Puzzle` icon, name, version, description, a permissions sentence from `permissionSummary`, and an enable `Switch` (`bridge.setWidgetEnabled`). The footer has **Open** (disabled when the widget is off), "Failed to load" when the module threw during import or `activate`, **Update to v`x`** when `availableVersion` differs, and a menu with **Settings** and **Uninstall**. Update and uninstall confirm first; the update dialog lists the new version's permissions. |
-| Catalogue | Cards for `state.catalogue` with **Install**, which confirms with the requested permissions and calls `bridge.installWidget`. When `state.catalogueError` is set it shows "The catalogue couldn't be loaded. Is the connection working?" with **Retry** (`bridge.retryCatalogue`). |
+| Installed | One row of 16rem cards that scrolls sideways. Each card has the banner, the logo or a `Puzzle` icon, name, version, description, a permissions sentence from `permissionSummary`, and an enable `Switch` (`bridge.setWidgetEnabled`). The footer has **Open** (disabled when the widget is off), "Failed to load" when the module threw during import or `activate`, **Update to v`x`** when `availableVersion` differs, and a menu with **Settings**, **Enable** or **Disable**, and **Uninstall**. Right-clicking a card opens the same menu. Update and uninstall confirm first; the update dialog lists the new version's declared permissions. |
+| Catalogue | A grid of cards for `state.catalogue` with **Install**, which confirms with the declared permissions and calls `bridge.installWidget`. When `state.catalogueError` is set it shows "The catalogue couldn't be loaded. Is the connection working?" with **Retry** (`bridge.retryCatalogue`). |
 
-Permission labels come from `permissionLabels` in `shared.tsx`, for example `process.spawn` reads
-"run native code as the current user". See [Permissions](/docs/widgets/reference/permissions/) and
+Permission labels come from `permissionLabels` in `shared.tsx`. See
+[Permissions](/docs/widgets/reference/permissions/) and
 [Catalogue](/docs/widgets/publishing/catalogue/).
 
 ### Settings
@@ -567,7 +557,7 @@ slots and can't be replaced.
 | General | Startup and window | Launch at startup (`openOnLaunch`), Run in background (`runInBackground`), Always on top (`alwaysOnTop`) |
 | General | Roblox | Close all clients (`bridge.closeAllClients`) |
 | Accounts | List | Sort order, Show avatars, Compact list |
-| Accounts | Joining | Ask destination on each join (`askDestination`), Minimize on join, Multiple instances (`multiInstance`). In Sparrow, which has no Accounts tab, this switch is named Multi Roblox and is in the Roblox group of the General tab. |
+| Accounts | Joining | Ask destination on each join (`askDestination`), Minimize on join, Multiple instances (`multiInstance`). |
 | Accounts | Disconnects | Auto-rejoin, Disconnect notifications (`notifyOnDrop`) |
 | Themes | Theme | Mode (`system`/`light`/`dark`) as a `ChoiceRow` |
 | Themes | Colors | A color picker for each token, showing its current value including any the custom CSS sets. Picking a color writes the token to a `:root:not(.dark)` or `:root.dark` block in the custom CSS, for the mode the app is showing |
@@ -581,6 +571,35 @@ In the demo build, the About group also shows **Update** and **Failure** buttons
 startup screens with `previewUpdater`. The settings themselves are described in
 [Commands and state](/docs/app/commands-and-state/).
 
+## Sparrow's interface
+
+Sparrow's shell and pages are in
+[`src/sparrow/`](https://github.com/BakedAleska/Toolblox/tree/main/src/sparrow). `App` picks them
+with `hasAccounts`, and they're left out of Toolblox's bundle. State, routing, dialogs, toasts, and
+the safe mode banner are the same code in both apps.
+
+```text
+┌────┬───────────────────────────────────────────────────────┐
+│ H  │ Title                              the page's buttons │
+│ W  ├───────────────────────────────────────────────────────┤
+│ ── │ <main id="main-content">                              │
+│ a  │   current screen                                      │
+│ b  │                                                       │
+│    │                                                       │
+│ S  │                                                       │
+├────┴──┬────────────────────────────────────────────────────┤
+│ Multi │ clients open, load failures, updates     theme  v… │
+└───────┴────────────────────────────────────────────────────┘
+```
+
+| File | Content |
+| --- | --- |
+| `Shell.tsx` | A 48 px icon-only sidebar: Home, Widgets, each installed widget, the `sidebar.footer` slot with `collapsed` set to `true`, and Settings. Every icon has a tooltip and an accessible name, and a widget without an icon shows its first letter. It can't be resized. Below it is the status bar: a multi Roblox switch, the number of open clients from `bridge.robloxClients` (refreshed every 5 seconds while the window is visible), widgets that failed to load, available updates, the theme, **Resize to default aspect ratio**, and the version, which opens the changelog. |
+| `Screen.tsx` | `SparrowScreen`, which `Screen` from `shared.tsx` is in Sparrow. It has a 44 px title row with only the page's own buttons. Sparrow's pages are capped at `max-w-4xl`, Home at `max-w-6xl`, and widget pages use the full width. |
+| `Home.tsx` | The switch for `multiInstance` and **Open Roblox** (`bridge.openRobloxClient`) in one row. Below it, in two columns that stack in a narrow window: the open clients, each with how long it has been open, **Show** (Windows only), and a close button, then **Using several accounts**, a note for the platform that starts expanded while no client is open; and up to 6 widgets, enabled ones first, then ones to install. Then the `dashboard.stats` slot, the `dashboard.sections` slot, and iframe tiles, as on the Dashboard. |
+| `Widgets.tsx` | Installed widgets, then the catalogue, as one list. Each row has one action: **Open**, **Enable**, **Update**, or **Install**. Selecting a row shows the full description, the version, and the permissions. Errors and version requirements that block an install or update always show. |
+| `Settings.tsx` | **General**, **Themes**, **About**, and each widget's settings, as a list beside the page. The multi Roblox switch and **Close all** are only on Home, and **Open widgets at installed** isn't available. |
+
 ## Shared components
 
 [`src/shared.tsx`](https://github.com/BakedAleska/Toolblox/blob/main/src/shared.tsx) holds the
@@ -589,7 +608,7 @@ the `ui` object that `host.tsx` passes to widgets.
 
 | Export | What it is | Key props | toolblox.ui |
 | --- | --- | --- | --- |
-| `Screen` | Scrolling page with sticky header, capped at `max-w-[120rem]` | `title`, `actions?`, `children`, `className?` | No |
+| `Screen` | Scrolling page with sticky header, capped at `max-w-[120rem]`. `SparrowScreen` in Sparrow | `title`, `actions?`, `children`, `className?` | No |
 | `Panel` | `div` with `rounded-xl bg-card ring-1 ring-foreground/8` | Any `div` props | Yes |
 | `Group` | Titled section of related settings | `title`, `action?`, `children` | Yes |
 | `SectionTitle` | Muted `h2` row with an optional action on the right | `children`, `action?` | Yes |

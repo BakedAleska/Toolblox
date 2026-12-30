@@ -102,6 +102,7 @@ These are defined in `startup.rs` and work before the app is ready. See
 | `get_app_state` | — | `AppStateDto` (async) | Builds the full interface snapshot. Loads the catalogue first if it hasn't been tried, names recent places, and fetches presence. [Details below](#how-get_app_state-builds-the-snapshot). | `getAppState()` |
 | `save_settings` | `settings: SettingsDto` | `()` (async) | Copies every DTO field onto the saved settings, re-parses `placeId` (blank clears it), saves, applies **always on top** to the main window, and enables or disables launch at login. If the login item can't change, the submitted settings are restored to their previous values and it fails with "The startup setting couldn't be changed. Does the operating system allow startup apps?". A changed place is then added to recent places only if Roblox confirms it exists; a missing place or failed lookup leaves the list unchanged. Sparrow clears `placeId` and makes no lookup. | `saveSettings(settings)` |
 | `place_exists` | `place_id: String` | `bool` (async) | Not in Sparrow. Asks Roblox whether the place has a universe. `false` only for a `400` or `404`; network failures are errors. | `placeExists(placeId)` |
+| `get_recent_place_icons` | None | `BTreeMap<String, String>` (async) | Not in Sparrow. Returns `https:` icon URLs for the recent games, by place ID, without a session. Games whose icon can't be loaded are left out. | `getRecentPlaceIcons()` |
 | `search_places` | `query: String` | `Vec<PlaceMatch>` (async) | Not in Sparrow. Searches Roblox games by name without a session. Returns up to 24 unsponsored games with their root place, player count, votes, maturity, and an `https:` icon, plus creator, visits, favorites, last update, genre, and price from the games API. Failures return an empty list, or results without icons or details. | `searchPlaces(query)` |
 | `take_updated` | — | `bool` | Whether this launch is the first since an update. `true` only on the first call. | `takeUpdated()` |
 | `restart_app` | `safe_mode: bool` | `()` | Writes `on` or `off` to the `safe-mode-next-launch` marker, then restarts after the usual exit cleanup. | `restartApp(safeMode)` |
@@ -112,7 +113,9 @@ These work without an account, and don't connect to Roblox's web services.
 
 | Command | Arguments | Returns | What it does | Bridge |
 | --- | --- | --- | --- | --- |
-| `roblox_client_count` | — | `usize` (async) | Returns how many Roblox clients are running. | `robloxClientCount()` |
+| `roblox_clients` | — | `Client[]` (async) | Returns the running Roblox clients, the longest open first. Each has `pid` and `openSeconds`, which is `null` when the system doesn't say. | `robloxClients()` |
+| `show_client` | `pid` | `()` (async) | Brings a client's window to the front, restoring it if it's minimized. Fails if `pid` isn't a running Roblox client. Windows only. | `showClient(pid)` |
+| `close_client` | `pid` | `()` (async) | Asks one client to close, and force-closes it if it's still running after 5 seconds. Fails if `pid` isn't a running Roblox client. | `closeClient(pid)` |
 | `open_roblox_client` | — | `()` (async) | Opens one more Roblox client on Roblox's home page, signed in to the account Roblox itself remembers. With `multiInstance` off, Roblox allows only one client. On Windows it opens a `roblox-player:` link that holds no ticket, and on macOS with `multiInstance` on it starts the player directly. | `openRobloxClient()` |
 | `close_all_clients` | — | `usize` (async) | Asks every running Roblox client to close, force-closes any still running after 5 seconds, and returns how many were running. In editions with accounts, auto-rejoin ignores drops for the next 2 minutes. | `closeAllClients()` |
 
@@ -264,7 +267,7 @@ build is older than `minAppVersion`. See [Manifest](/docs/widgets/reference/mani
 
 `SettingsDto` is the subset of [persisted settings](/docs/app/accounts/#settings) the interface can
 read and write through `save_settings`. It has the same fields in every edition. In Sparrow the ones
-about accounts have no effect, and `multiInstance` defaults to `true`.
+about accounts and `widgetsOpenInstalled` have no effect, and `multiInstance` defaults to `true`.
 
 | Field | Type |
 | --- | --- |

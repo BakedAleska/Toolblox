@@ -53,9 +53,9 @@ from the top.
   - screens/
     - Accounts.tsx
     - Dashboard.tsx
-    - Home.tsx the first page in Sparrow
     - Settings.tsx
     - Widgets.tsx
+  - sparrow/ Sparrow's shell and screens
   - widgets/host.tsx module widget host
   - App.tsx
   - bridge.ts
@@ -150,11 +150,15 @@ the current `state`, `refresh`, `navigate`, `notify`, `confirm`, `join`, `askPla
 
 | Screen | Contents |
 | --- | --- |
-| `Home.tsx` | The first page in Sparrow: the multi Roblox switch, the number of open clients, **Open Roblox**, installed widgets, and the same slots as the Dashboard. |
 | `Dashboard.tsx` | Account, In game, and enabled widget tiles, a Recently played list with one-click rejoin, iframe widget dashboard tiles, and the `dashboard.stats` and `dashboard.sections` slots. |
 | `Accounts.tsx` | The account list: add, remove, notes, per-account places, ordering, and joining, with the `accounts.toolbar` and `accounts.row` slots. |
 | `Widgets.tsx` | Installed widgets (enable, open, update, settings, uninstall), the catalogue with install confirmation, load errors, and in development builds the widgets folder path. |
 | `Settings.tsx` | The General, Accounts, Themes, and About tabs, a tab for each widget with settings, and the log viewer. Widgets can't replace it. |
+
+### `src/sparrow`
+
+Toolblox Sparrow's sidebar and status bar, page layout, first page, Widgets, and Settings. See
+[Sparrow's interface](/docs/app/interface/#sparrows-interface).
 
 ### `src/widgets`
 

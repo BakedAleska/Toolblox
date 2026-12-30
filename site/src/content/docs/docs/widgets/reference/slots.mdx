@@ -42,7 +42,8 @@ and [`src/screens/Dashboard.tsx`](https://github.com/BakedAleska/Toolblox/blob/m
 ```
 
 Toolblox Sparrow has no Accounts page, so the `accounts.*` slots never render there. Its first page is
-**Home** instead of the Dashboard, and renders `dashboard.stats` and `dashboard.sections`.
+**Home** instead of the Dashboard, and renders `dashboard.stats` and `dashboard.sections`. Its sidebar
+is always icon-only, so `sidebar.footer` always receives `collapsed: true`.
 
 ## Slots
 

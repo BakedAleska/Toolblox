@@ -331,7 +331,7 @@ Joins from the Accounts screen and from a widget's `roblox.join` IPC method both
 The Roblox client allows only one running copy. The **Multiple instances** setting works around this
 with a small bundled native helper on Windows and a direct player launch on macOS. It's under
 Settings → Accounts → Joining in Toolblox, where it's off by default. In Sparrow it's named **Multi
-Roblox**, it's on the Home page and under Settings → General → Roblox, and it's on by default.
+Roblox**, it's on the Home page and in the status bar, and it's on by default.
 
 Both apps have an `open_roblox_client` command, which opens another client without a ticket or an
 account. It prepares the launch the same way as a join.
@@ -395,7 +395,7 @@ startup, `multi_instance::keep_roblox_singleton` starts one thread that:
 - sleeps otherwise. `save_settings` and `open_roblox_client` wake it.
 
 The name is released when Sparrow quits, so Sparrow has to be open or running in the background for
-clients started elsewhere. The interface shows how many clients are open with `roblox_client_count`.
+clients started elsewhere. The interface lists the open clients with `roblox_clients`.
 
 macOS has no equivalent, because Launch Services hands every link from the Roblox website to the
 running client. There, extra clients are opened with **Open Roblox** in the app.

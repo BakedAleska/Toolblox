@@ -22,7 +22,7 @@ import { CustomCssScreen } from "@/screens/Themes";
 import { LogScreen, SettingsScreen, WidgetSettingsTab } from "@/screens/Settings";
 import { WidgetContextMenu, useWidgetActions, useWidgetHasSettings } from "@/screens/WidgetMenu";
 import { Widgets } from "@/screens/Widgets";
-import { EmptyState, IconButton, Modal, Screen, ScreenTools, Spinner, WidgetFrame, WidgetLogo, type ConfirmRequest, type NextJoin, type ScreenProps, failure } from "@/shared";
+import { EmptyState, IconButton, Modal, Screen, ScreenTools, Spinner, WidgetFrame, WidgetLogo, type ConfirmRequest, type ScreenProps, failure } from "@/shared";
 import { WidgetBoundary, WidgetPageContext, WidgetSlot, syncWidgetHost, syncWidgetModules, useWidgetRegistry, type CoreScreen } from "@/widgets/host";
 import type { AppRoute, AppState, Settings, StartupStatus, ThemeMode, WidgetSummary } from "@/types";
 
@@ -129,8 +129,6 @@ function App() {
     return () => window.removeEventListener("pointerdown", press, true);
   }, []);
   const [joining, setJoining] = useState<number[]>([]);
-  /** One-time destinations, kept in memory. Each is dropped once a join that used it launches. */
-  const [nextJoin, setNextJoinState] = useState<Record<string, NextJoin>>({});
   /** The account being joined and the total, while several join in turn. */
   const [joinProgress, setJoinProgress] = useState<{ done: number; total: number }>();
   useEffect(() => bridge.onJoinProgress(setJoinProgress), []);
@@ -265,7 +263,6 @@ function App() {
     saves.current = save;
     return save;
   };
-  const setNextJoin = (key: number | "default", value?: NextJoin) => setNextJoinState(({ [String(key)]: _, ...rest }) => value ? { ...rest, [String(key)]: value } : rest);
   /** Launches the accounts and resolves to those that weren't cancelled, or none when the join failed. */
   const launch = async (accountIds: number[], placeId?: string): Promise<number[]> => {
     launches.current += 1;
@@ -289,32 +286,17 @@ function App() {
       if (!launches.current) setJoinProgress(undefined);
     }
   };
-  /** An account's one-time destination: its own, or the default one when it has no saved place. */
-  const nextJoinFor = (id: number) => nextJoin[id] ?? (state.accounts.find((account) => account.id === id)?.placeId ? undefined : nextJoin.default);
   const join = (accountIds: number[], placeId?: string) => {
     if (!hasAccounts) return;
     if (placeId) { void launch(accountIds, placeId); return; }
     if (state.settings.askDestination && !miniRef.current && accountIds.length) { searchDestinationToJoin(accountIds); navigate("/accounts/places"); return; }
-    const needsPlace = !state.settings.placeId && accountIds.some((id) => !nextJoinFor(id) && !state.accounts.find((account) => account.id === id)?.placeId);
+    const needsPlace = !state.settings.placeId && accountIds.some((id) => !state.accounts.find((account) => account.id === id)?.placeId);
     if (needsPlace) {
       if (miniRef.current) { notify("Joining requires a default place. Is one set on the Accounts page?"); return; }
       navigate("/accounts/places");
       return;
     }
-    const groups = new Map<string | undefined, number[]>();
-    for (const id of accountIds) { const target = nextJoinFor(id)?.target; groups.set(target, [...groups.get(target) ?? [], id]); }
-    void (async () => {
-      for (const [target, ids] of groups) {
-        const launched = await launch(ids, target);
-        if (target === undefined || !launched.length) continue;
-        setNextJoinState((current) => {
-          const next = { ...current };
-          for (const id of launched) if (next[id]?.target === target) delete next[id];
-          if (next.default?.target === target && launched.some((id) => !current[id])) delete next.default;
-          return next;
-        });
-      }
-    })();
+    void launch(accountIds);
   };
   const signIn = async (accountId: number) => {
     if (!hasAccounts) return;
@@ -330,7 +312,7 @@ function App() {
     void bridge.cancelJoin(cancelled).then(() => done(cancelled.length === 1 ? "Join cancelled." : `${cancelled.length} joins cancelled.`))
       .catch((error) => notify(failure(`The join wasn't cancelled. Does retrying help?`, error)));
   };
-  const props: ScreenProps = { state, refresh: load, navigate, notify, done, confirm: (request) => { setConfirm(request); setConfirmOpen(true); }, join, joining, joinProgress, cancelJoin, nextJoin, setNextJoin, signIn, patchSettings, openMini: () => setMiniMode(true) };
+  const props: ScreenProps = { state, refresh: load, navigate, notify, done, confirm: (request) => { setConfirm(request); setConfirmOpen(true); }, join, joining, joinProgress, cancelJoin, signIn, patchSettings, openMini: () => setMiniMode(true) };
   host.current = [state, { navigate, notify, refresh: load, join }];
   if (hasAccounts && mini) return <TooltipProvider delay={400}><MiniWindow state={state} join={join} joining={joining} cancelJoin={cancelJoin} signIn={signIn} notify={notify} exit={() => setMiniMode(false)} /></TooltipProvider>;
 

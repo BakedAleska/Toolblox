@@ -1,9 +1,9 @@
-import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, Folders, Gamepad2, KeyRound, GripVertical, LayoutList, ListChecks, Pencil, MapPin, MapPinOff, MoreHorizontal, Play, Repeat1, Plus, Search, Star, StickyNote, Tag, Trash2, Undo2, UserRound, Users, X } from "lucide-react";
+import { ArrowDown, FolderInput, FolderPlus, ArrowUp, Copy, Folders, Gamepad2, KeyRound, GripVertical, LayoutList, ListChecks, Pencil, MapPin, MapPinOff, MoreHorizontal, Play, Plus, Search, Star, StickyNote, Tag, Trash2, UserRound, Users, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { bridge } from "@/bridge";
 import { cn } from "@/lib/utils";
@@ -36,9 +36,9 @@ const savedView = () => { try { return Math.max(0, views.findIndex(({ id }) => i
 let openFirstMenu = false;
 export const showAccountMenu = () => { openFirstMenu = true; };
 
-export function Accounts({ state, refresh, navigate, notify, done, confirm, join, joining, joinProgress, cancelJoin, nextJoin, setNextJoin, signIn, patchSettings }: ScreenProps) {
-  /** The pin's label: the one-time destination when set, otherwise the saved default. */
-  const pinLabel = nextJoin.default ? `Next join: ${nextJoin.default.name}` : state.settings.placeId ? placeLabel(state, state.settings.placeId) : undefined;
+export function Accounts({ state, refresh, navigate, notify, done, confirm, join, joining, joinProgress, cancelJoin, signIn, patchSettings }: ScreenProps) {
+  /** The destination bar's text. */
+  const destination = state.settings.placeId ? { verb: targetUserId(state.settings.placeId) === undefined ? "Joins" : "Follows", name: placeLabel(state, state.settings.placeId) } : undefined;
   const { settings } = state;
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -50,8 +50,17 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
   const [viewIndex, setViewIndex] = useState(savedView);
   const view = views[viewIndex];
   const nextView = views[(viewIndex + 1) % views.length];
+  /** Whether the view button shows its view's name, which it does briefly after a change. */
+  const [viewNamed, setViewNamed] = useState(false);
+  const viewTimer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(viewTimer.current), []);
   /** Changing the view clears the selection, so a join never includes accounts that aren't shown. */
   const showView = (next: typeof view) => {
+    if (next !== view) {
+      window.clearTimeout(viewTimer.current);
+      setViewNamed(true);
+      viewTimer.current = window.setTimeout(() => setViewNamed(false), 1500);
+    }
     setSelected(new Set());
     setViewIndex(views.indexOf(next));
     try { localStorage.setItem(viewKey, next.id); } catch { /* The view goes back to all accounts next time. */ }
@@ -239,13 +248,13 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
     </div>
   </section>;
 
-  return <Screen title="Accounts" tools={<><IconButton label="New group" className="text-muted-foreground" onClick={() => newGroup([])}><FolderPlus /></IconButton><IconButton label={selecting ? "Stop selecting" : "Select accounts"} className="text-muted-foreground" aria-pressed={selecting}
-    onClick={() => { if (selecting) stopSelecting(); else setSelectMode(true); }}><ListChecks /></IconButton></>} toolbar={<>
+  return <Screen title="Accounts" tools={<IconButton label={selecting ? "Stop selecting" : "Select accounts"} className="text-muted-foreground" aria-pressed={selecting}
+    onClick={() => { if (selecting) stopSelecting(); else setSelectMode(true); }}><ListChecks /></IconButton>} toolbar={<>
     <WidgetSlot name="accounts.toolbar" props={{}} />
     <label className="relative min-w-28 flex-1 basis-0">
       <span className="sr-only">Search accounts and notes by name, text, or tag</span>
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input type="search" name="search" value={search} placeholder="Search…" spellCheck={false} aria-describedby={query ? "search-count" : undefined}
+      <Input type="search" name="search" value={search} placeholder="Search accounts…" spellCheck={false} aria-describedby={query ? "search-count" : undefined}
         className={cn("pl-8 [&::-webkit-search-cancel-button]:hidden", query && "pr-8 @3xl:pr-24")} onChange={(event) => setSearch(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Escape" && search) { event.preventDefault(); setSearch(""); } }} />
       {query && <span className="absolute inset-y-0 right-1 flex items-center gap-2">
@@ -253,17 +262,16 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
         <IconButton type="button" label="Clear search (Esc)" size="icon-xs" className="text-muted-foreground" onClick={() => setSearch("")}><X /></IconButton>
       </span>}
     </label>
-    <Button variant="outline" onClick={() => navigate("/accounts/places")} title={pinLabel}
-      aria-label={nextJoin.default ? `${pinLabel}. Change destination` : settings.placeId ? `${targetUserId(settings.placeId) === undefined ? "Joins" : "Follows"} ${pinLabel}. Change destination` : "Set a destination"}>
-      {nextJoin.default ? <Repeat1 /> : targetUserId(settings.placeId) === undefined ? <MapPin /> : <UserRound />}
-      <span aria-hidden="true" className="max-w-20 truncate @xl:max-w-56">{pinLabel ?? "Set a destination"}</span>
-    </Button>
-    {nextJoin.default && <IconButton label="Clear the next join destination" className="-ml-1 text-muted-foreground" onClick={() => setNextJoin("default")}><X /></IconButton>}
     <Hint label={`View: ${view.label}. Next: ${nextView.label}`}>
-      <Button variant="outline" size={viewIndex ? "default" : "icon"} aria-label={`View: ${view.label}. Change to ${nextView.label}`} onClick={() => showView(nextView)}>{view.icon}{viewIndex > 0 && (view.short ?? view.label)}</Button>
+      <Button variant="outline" className="gap-0 px-2" aria-label={`View: ${view.label}. Change to ${nextView.label}`} onClick={() => showView(nextView)}>
+        {view.icon}
+        <span className={cn("grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none", viewNamed ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0")}>
+          <span className="overflow-hidden"><span className="pl-1.5">{view.short ?? view.label}</span></span>
+        </span>
+      </Button>
     </Hint>
-    <IconButton label="Add a note" variant="outline" onClick={() => { setSearch(""); setDrafting(true); }}><StickyNote /></IconButton>
-    <Button onClick={() => void addAccount()} disabled={adding}>{adding ? <Spinner /> : <Plus />}Add</Button>
+    <AddMenu tags={tags} adding={adding} addAccount={() => void addAccount()} addGroup={() => newGroup([])} addNote={() => { setSearch(""); setDrafting(true); }}
+      addTag={async (tag) => { if (await saveTag(tag)) done(`Created the ${tag.name} tag.`); }} />
     {noteSection}
   </>}>
     {selecting && <Panel className="flex animate-in items-center gap-1 py-2 pr-2 pl-3 fade-in-0 slide-in-from-top-1">
@@ -296,9 +304,6 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
           </>}
           inline={<>
             {account.displayName && account.displayName !== account.name && <span className="truncate text-xs text-muted-foreground">@{account.name}</span>}
-            {nextJoin[account.id] && <Hint label={`Next join only: ${nextJoin[account.id].name}. Then ${account.placeId ? placeLabel(state, account.placeId) : "the default destination"}.`}>
-              <Badge variant="outline" className="min-w-0 shrink text-muted-foreground"><Repeat1 /><span className="truncate">{nextJoin[account.id].name}</span></Badge>
-            </Hint>}
             {account.placeId && <Hint label={`Destination: ${placeLabel(state, account.placeId)} (${account.placeId})`}><Badge variant="outline" className="min-w-0 shrink text-muted-foreground">{targetUserId(account.placeId) === undefined ? <MapPin /> : <UserRound />}<span className="truncate">{placeLabel(state, account.placeId)}</span></Badge></Hint>}
             {presenceLabel(account) && <Hint label={presenceLabel(account)}><Badge variant="secondary" className="min-w-0 shrink"><PresenceMark account={account} small /><span className="truncate">{presenceShort(account)}</span></Badge></Hint>}
             {settings.compactMode && tagLine(account)}
@@ -310,7 +315,6 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
                   {moveButtons(account.id, index, visibleAccounts.length)}
                   <IconButton label={account.placeId ? "Change destination" : "Set destination"} size="icon-sm" className="text-muted-foreground"
                     onClick={() => { setMenuFor(undefined); searchDestinationFor(account.id); navigate("/accounts/places"); }}><MapPin /></IconButton>
-                  {nextJoin[account.id] && <IconButton label="Clear the next join destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); setNextJoin(account.id); }}><Undo2 /></IconButton>}
                   {account.placeId && <IconButton label="Use default destination" size="icon-sm" className="text-muted-foreground" onClick={() => { setMenuFor(undefined); void setAccountPlace(account, null); }}><MapPinOff /></IconButton>}
                   <TagPicker account={account} tags={tags} has={(tag) => tagsOf(account).includes(tag)} toggle={(tag, on) => setTag(account, tag, on)} remove={deleteTag} />
                   {gameGroups.length ? <DropdownMenu>
@@ -343,6 +347,13 @@ export function Accounts({ state, refresh, navigate, notify, done, confirm, join
           {otherGroups.length > 0 && <><h2 className={cn("col-span-full text-xs font-medium text-muted-foreground", (visibleAccounts.length > 0 || pinnedGroups.length > 0) && "mt-2")}>Groups</h2>{otherGroups.map(groupCard)}</>}
         </div>}
     <span className="sr-only" aria-live="polite">{adding ? "Roblox sign-in window open." : ""}</span>
+    <div className="sticky bottom-0 z-10 -mx-6 mt-auto -mb-6 flex items-center gap-2 bg-background/90 px-6 pt-2 pb-6 backdrop-blur-sm">
+      <Button variant="outline" className="min-w-0 flex-1 justify-start" onClick={() => navigate("/accounts/places")} title={destination?.name}
+        aria-label={destination ? `${destination.verb} ${destination.name}. Change destination` : "Set a destination"}>
+        {targetUserId(settings.placeId) === undefined ? <MapPin /> : <UserRound />}
+        {destination ? <><span className="text-muted-foreground">{destination.verb}</span><span className="truncate">{destination.name}</span></> : "Set a destination"}
+      </Button>
+    </div>
   </Screen>;
 }
 
@@ -374,6 +385,38 @@ function TagChip({ tag, save, remove }: { tag: AccountTag; save: (tag: AccountTa
       </div>
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={remove}><X />Remove tag</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+/** The Add button's menu: an account, group, note, or tag. */
+function AddMenu({ tags, adding, addAccount, addGroup, addNote, addTag }: { tags: AccountTag[]; adding: boolean; addAccount: () => void; addGroup: () => void; addNote: () => void; addTag: (tag: AccountTag) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const name = text.trim();
+  const exists = tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase());
+  const field = useRef<HTMLInputElement>(null);
+  /** A new note takes focus itself, and is discarded if the closing menu takes it back. */
+  const toNote = useRef(false);
+  const create = () => {
+    if (!name || exists) return;
+    addTag({ id: crypto.randomUUID(), name, color: nextColor(tags), accountIds: [] });
+    setOpen(false);
+  };
+  return <DropdownMenu open={open} onOpenChange={(next) => { setOpen(next); if (next) { toNote.current = false; setText(""); } }}>
+    <DropdownMenuTrigger render={<Button />}>{adding ? <Spinner /> : <Plus />}Add</DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-40" finalFocus={() => !toNote.current}>
+      <DropdownMenuItem disabled={adding} onClick={addAccount}><UserRound />Account</DropdownMenuItem>
+      <DropdownMenuItem onClick={addGroup}><FolderPlus />Group</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => { toNote.current = true; addNote(); }}><StickyNote />Note</DropdownMenuItem>
+      <DropdownMenuSub onOpenChange={(next) => { if (next) requestAnimationFrame(() => field.current?.focus()); }}>
+        <DropdownMenuSubTrigger><Tag />Tag</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-48">
+          <Input ref={field} value={text} maxLength={30} placeholder="Tag name" aria-label="Tag name" className="h-7 text-xs"
+            onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { typeInMenu(event); if (event.key === "Enter") { event.preventDefault(); create(); } }} />
+          <DropdownMenuItem disabled={!name || exists} onClick={create}><Plus />{exists ? "Tag already exists" : "Create tag"}</DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
     </DropdownMenuContent>
   </DropdownMenu>;
 }

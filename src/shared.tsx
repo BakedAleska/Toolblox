@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Hammer, MapPin, UserRound } from "lucide-react";
+import { Gamepad2, UserRound } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { bridge } from "@/bridge";
@@ -25,15 +25,19 @@ export const placeLabel = (state: AppState, target: string) => targetName(state,
 /** What a target field holds: a game's place, or a player. */
 export type TargetKind = "place" | "player";
 
-/** The symbol at the start of a target or search field, shown as a small button with a swap
- * arrow. Selecting it switches between games and players. It keeps focus in the field. Fields
- * that hold it need `pl-14`. */
-export function TargetKindToggle({ kind, toggle, gameIcon = <MapPin />, className }: { kind: TargetKind; toggle: () => void; gameIcon?: ReactNode; className?: string }) {
-  return <IconButton type="button" label={kind === "player" ? "Players. Switch to games" : "Games. Switch to players"} variant="secondary" size="xs"
-    className={cn("absolute inset-y-0 left-1 z-10 my-auto gap-0.5 overflow-hidden px-1.5 text-secondary-foreground", className)} onPointerDown={(event) => event.preventDefault()} onClick={toggle}>
-    <span key={kind} className="flex animate-in duration-200 ease-out fade-in-0 slide-in-from-bottom-3 motion-reduce:animate-none">{kind === "player" ? <UserRound /> : gameIcon}</span>
-    <ArrowLeftRight className={cn("size-3 opacity-60 transition-transform duration-300 ease-out motion-reduce:transition-none", kind === "player" && "rotate-180")} />
-  </IconButton>;
+/** The switch between games and players at the start of a search field. It names both, or shows only
+ * their icons in a narrow window. It keeps focus in the field. Fields that hold it need
+ * `pl-18 @xl:pl-40`. */
+export function TargetKindToggle({ kind, toggle, className }: { kind: TargetKind; toggle: () => void; className?: string }) {
+  const option = (value: TargetKind, icon: ReactNode, label: string) => <Button type="button" variant="ghost" size="xs" aria-label={label} aria-pressed={kind === value} title={`Search ${label.toLowerCase()}`}
+    className={cn("px-1.5", kind === value ? "bg-background text-foreground ring-1 ring-foreground/10 hover:bg-background dark:hover:bg-background" : "text-muted-foreground")}
+    onPointerDown={(event) => event.preventDefault()} onClick={() => { if (kind !== value) toggle(); }}>
+    {icon}<span className="hidden @xl:inline">{label}</span>
+  </Button>;
+  return <div role="group" aria-label="Search for" className={cn("absolute inset-y-0 left-1 z-10 my-auto flex h-7 items-center gap-0.5 rounded-lg bg-secondary px-0.5", className)}>
+    {option("place", <Gamepad2 />, "Games")}
+    {option("player", <UserRound />, "Players")}
+  </div>;
 }
 
 
@@ -43,9 +47,6 @@ export const failure = (message: string, error: unknown) => {
   const text = String(error).replace(/^Error: /, "").trim();
   return text.endsWith("?") ? text : `${message} (${text})`;
 };
-
-/** A destination for the next manual join only. `name` labels it, since it isn't in the recent list. */
-export type NextJoin = { target: string; name: string };
 
 export type ConfirmRequest = { title: string; message: string; action: string; danger?: boolean; scale?: ModalScale; run: () => Promise<void> };
 
@@ -77,10 +78,6 @@ export type ScreenProps = {
   joinProgress?: { done: number; total: number };
   /** Cancels the joins in progress for these accounts. */
   cancelJoin: (accountIds: number[]) => void;
-  /** One-time destinations by account ID, or `default` for accounts without their own. */
-  nextJoin: Record<string, NextJoin>;
-  /** Sets or clears a one-time destination for an account, or for `default`. */
-  setNextJoin: (key: number | "default", value?: NextJoin) => void;
   /** Opens the Roblox sign-in for an account whose session expired. */
   signIn: (accountId: number) => Promise<void>;
   /** Shows a setting's new value and saves it. Resolves to whether it was saved. A failed save is already reported and undone. */
@@ -297,14 +294,11 @@ export const presenceShort = (account: Account) =>
   account.presence === "playing" && !account.sessionExpired ? (account.inStudio ? "In Studio" : "In game") : presenceLabel(account);
 
 /** The status color shared by the avatar dot and the status badge. It always sits beside a text label. */
-export const presenceTone = (account: Account) => account.sessionExpired ? "bg-destructive" : account.presence === "playing" ? account.inStudio ? "bg-warning" : "bg-success" : "bg-warning";
+export const presenceTone = (account: Account) => account.sessionExpired ? "bg-destructive" : account.presence === "playing" ? account.inStudio ? "bg-warning" : "bg-success" : "bg-muted-foreground";
 
-/** The status mark beside an account: a dot, or a hammer while the account is in Roblox Studio. */
+/** The status dot beside an account. It pulses while the account is in game or in Studio. */
 export function PresenceMark({ account, className, small = false }: { account: Account; className?: string; small?: boolean }) {
-  const studio = account.presence === "playing" && account.inStudio && !account.sessionExpired;
-  return studio
-    ? <span className={cn("grid shrink-0 place-items-center rounded-full text-background", presenceTone(account), small ? "size-3" : "size-3.5", className)} aria-hidden="true"><Hammer className={small ? "size-2" : "size-2.5"} strokeWidth={2.5} /></span>
-    : <span className={cn("relative shrink-0 rounded-full", presenceTone(account), small ? "size-1.5" : "size-2.5", account.presence === "playing" && !account.sessionExpired && "after:absolute after:inset-0 after:animate-presence after:rounded-full after:bg-inherit", className)} aria-hidden="true" />;
+  return <span className={cn("relative shrink-0 rounded-full", presenceTone(account), small ? "size-1.5" : "size-2.5", account.presence === "playing" && !account.sessionExpired && "after:absolute after:inset-0 after:animate-presence after:rounded-full after:bg-inherit", className)} aria-hidden="true" />;
 }
 
 export function SettingRow({ title, description, control }: { title: string; description?: string; control: (labelId: string, descriptionId?: string) => ReactNode }) {

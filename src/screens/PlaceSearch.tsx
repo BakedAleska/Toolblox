@@ -1,6 +1,5 @@
-import { ArrowLeft, BadgeCheck, Ban, BellOff, BellPlus, ChevronDown, Clock, ExternalLink, Eye, Gamepad2, Heart, Repeat1, RotateCcw, Search, ShieldOff, ThumbsUp, UserRound, X, UserRoundCheck, UserRoundMinus, UserRoundPlus, UserRoundX, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, BellOff, BellPlus, ChevronDown, Clock, ExternalLink, Eye, Gamepad2, Heart, RotateCcw, Search, ShieldOff, ThumbsUp, UserRound, X, UserRoundCheck, UserRoundMinus, UserRoundPlus, UserRoundX, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,19 +62,8 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
   const [actorId, setActorId] = useState(() => (accounts.find((account) => !account.sessionExpired) ?? accounts[0])?.id);
   const actor = accounts.find((account) => account.id === actorId);
   const actorField = useRef<HTMLButtonElement>(null);
-  /** When set, a pick is a one-time destination for the next join instead of the saved one. */
-  const [once, setOnce] = useState(false);
-  const nameOf = (target: string) => {
-    const player = players.matches.find(({ id }) => `@${id}` === target);
-    return places.matches.find(({ placeId }) => placeId === target)?.name ?? (player ? `@${player.name}` : placeLabel(appState, target));
-  };
   const choose = (target: string) => {
     if (joinIds) rest.join(joinIds, target);
-    else if (once) {
-      const name = nameOf(target);
-      rest.setNextJoin(forAccount?.id ?? "default", { target, name });
-      rest.done(forAccount ? `Next join for ${accountName(forAccount)}: ${name}.` : `Next join: ${name}.`);
-    }
     else if (forGroup) {
       void patchSettings("groups", appState.settings.groups.map((group) => group.id === forGroup.id ? { ...group, placeId: target } : group))
         .then((saved) => { if (saved) rest.done(`Destination saved for ${forGroup.name}.`); });
@@ -102,20 +90,12 @@ export function PlaceSearch({ state: appState, ...rest }: ScreenProps & { kind: 
 
   return <Screen title={joinIds ? (joinIds.length === 1 ? "Destination for this join" : `Destination for ${joinIds.length} accounts`) : forGroup ? `Destination for ${forGroup.name}` : forAccount ? `Destination for ${accountName(forAccount)}` : kind === "games" ? "Find a game" : "Find a player"} actions={<IconButton label="Back to accounts" onClick={() => navigate("/accounts")}><ArrowLeft /></IconButton>} toolbar={<>
     <form role="search" className="relative min-w-40 flex-1" onSubmit={(event) => { event.preventDefault(); const target = typed || firstMatch; if (target) choose(target); else if (!query.trim()) clearDestination(); }}>
-      <TargetKindToggle kind={kind === "players" ? "player" : "place"} gameIcon={<Gamepad2 />} className="left-1.5 h-7"
+      <TargetKindToggle kind={kind === "players" ? "player" : "place"} className="left-1.5"
         toggle={() => navigate(kind === "games" ? "/accounts/players" : "/accounts/places")} />
       <Input autoFocus type="search" name="place-search" value={query} placeholder={kind === "games" ? "Game name, link, or place ID" : "Username, display name, or profile link"}
         aria-label={kind === "games" ? "Search Roblox games" : "Search Roblox players"} spellCheck={false} autoComplete="off"
-        className={cn("h-10 pl-14 text-base", !forGroup && !joinIds && "pr-10", kind === "players" && "bg-muted/50")} onChange={(event) => setQuery(event.target.value)}
+        className={cn("h-10 pl-18 text-base @xl:pl-40", kind === "players" && "bg-muted/50")} onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Escape" && !query) navigate("/accounts"); }} />
-      {!forGroup && !joinIds && <Tooltip>
-        <TooltipTrigger render={<Toggle type="button" size="sm" className="absolute inset-y-0 right-1.5 z-10 my-auto size-7 min-w-0 px-0" pressed={once} onPressedChange={setOnce}
-          onPointerDown={(event) => event.preventDefault()}
-          aria-label={once ? "Next join only is on. Picks set a one-time destination" : "Next join only. Picks set a one-time destination"} />}>
-          <Repeat1 />
-        </TooltipTrigger>
-        <TooltipContent>{once ? "Next join only: on" : "Next join only"}</TooltipContent>
-      </Tooltip>}
     </form>
     {kind === "players" && accounts.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger render={<Button ref={actorField} variant="outline" className="h-10 max-w-48" aria-label={`Acting account: ${actor ? accountName(actor) : "none"}`} />}>

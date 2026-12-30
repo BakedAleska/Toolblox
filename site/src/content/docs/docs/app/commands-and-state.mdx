@@ -233,7 +233,7 @@ and adds presence.
 | `pinned` | `boolean` | Whether the account shows on the dashboard. The interface replaces the value from Rust with the current game's. |
 | `pinnedGames` | `string[]` | Place IDs of the games the account is pinned in. |
 | `presence` | `"offline"` \| `"playing"` \| `"warning"` | `playing` covers in game and in Studio. `warning` covers online-but-not-in-game, unknown, and "presence couldn't be fetched". |
-| `inStudio` | `boolean?` | `true` while the account is in Roblox Studio. The interface shows a hammer instead of the green dot. Omitted otherwise. |
+| `inStudio` | `boolean?` | `true` while the account is in Roblox Studio. The interface shows an orange dot instead of the green one. Omitted otherwise. |
 | `gameName` | `string?` | Game name, when the account is in game. In Studio it's `Studio - <place>`, as on roblox.com. Omitted otherwise. |
 | `gamePlaceId` | `number?` | Place the account is in, when Roblox reveals it. Omitted otherwise. |
 | `sessionExpired` | `boolean` | Roblox no longer accepts the saved session, or none is stored. See [Expired sessions](/docs/app/accounts/#expired-sessions). |

@@ -24,7 +24,7 @@ and [`src/screens/Dashboard.tsx`](https://github.com/BakedAleska/Toolblox/blob/m
 │ Sidebar      │ /accounts                                                 │
 │              │ ┌───────────────────────────────────────────────────────┐ │
 │ Dashboard    │ │ Accounts                                    [actions] │ │
-│              │ │ [accounts.toolbar] [search] [destination] [Add]       │ │
+│              │ │ [accounts.toolbar] [search] [view] [Add]              │ │
 │ Accounts     │ └───────────────────────────────────────────────────────┘ │
 │ Widgets      │ ┌───────────────────────────────────────────────────────┐ │
 │ Settings     │ │ (avatar) Name  @user  [place] [presence]      [Join]  │ │
@@ -77,7 +77,7 @@ toolblox.addToSlot("accounts.row", ({ account }) =>
 ### `accounts.toolbar`
 
 Sits in the toolbar under the Accounts page header, a row that wraps, shared with the search field,
-the destination button, and **Add**. Contribute compact controls such as an
+the view button, and **Add**. Contribute compact controls such as an
 `IconButton` or a small `Button`:
 
 ```js

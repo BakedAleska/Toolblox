@@ -670,12 +670,12 @@ renders `state.accounts` from `AppState`. It never holds anything secret; every 
 | Control | Behavior |
 | --- | --- |
 | `accounts.toolbar` slot | Widget-contributed toolbar items. See [Slots](/docs/widgets/reference/slots/). |
-| Default place field | Accepts a place ID or game link, or a game name, which lists matches from `bridge.searchPlaces` to pick from. On blur or Enter: empty clears the default; otherwise `parsePlaceId` runs, `bridge.placeExists` confirms the place (a failed check is treated as existing), and `patchSettings("placeId", ...)` saves it. Text that isn't a valid place stays in the field, marked `aria-invalid`, and the saved default is kept. The known game name shows after the place ID. |
-| Recent places menu | Shown when `recentPlaces` is non-empty. Anchored to the field, it lists names (or "Unknown game") and IDs; choosing one sets the default. |
 | Search | Filters accounts and text notes by name, text, and tags, case-insensitively. |
-| View | Goes to the next view on each click: **All**, **Pinned accounts**, **In game**, and **Groups**. Notes show in every view. Changing it clears the selection. The view is kept in `localStorage`. |
-| **Add a note** | Opens an empty text note in the **Notes** section. It's saved on blur when it has text, and Escape discards it. |
-| **Add** | Calls `bridge.beginRobloxLogin()`, shows a spinner while the sign-in window is open, then refreshes. |
+| View | Goes to the next view on each click: **All**, **Pinned accounts**, **In game**, and **Groups**. Notes show in every view. The button shows only an icon, plus the view's name for 1.5 seconds after a change. Changing the view clears the selection. The view is kept in `localStorage`. |
+| **Add** | Opens a menu. **Account** calls `bridge.beginRobloxLogin()`, shows a spinner in the button while the sign-in window is open, then refreshes. **Group** opens the group editor. **Note** opens an empty text note in the **Notes** section, which is saved on blur when it has text and discarded on Escape. **Tag** takes a name and creates a tag that nothing uses yet. |
+
+A bar at the bottom of the page shows the default destination. Selecting it opens the place search
+page.
 
 ### Selection
 

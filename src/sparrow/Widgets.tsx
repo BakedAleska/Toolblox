@@ -66,7 +66,7 @@ const hasUpdate = ({ version, availableVersion }: WidgetSummary) => !!availableV
 export function RowLogo({ url, dimmed = false }: { url?: string; dimmed?: boolean }) {
   const [failed, setFailed] = useState(false);
   return <span className={cn("grid size-9 shrink-0 place-items-center text-muted-foreground", dimmed && "opacity-50")} aria-hidden="true">
-    {url && !failed ? <WidgetLogo url={url} className="size-full rounded-lg object-cover" onError={() => setFailed(true)} /> : <Puzzle className="size-6 stroke-[1.5]" />}
+    {url && !failed ? <WidgetLogo url={url} className="size-full rounded-lg object-cover" onError={() => setFailed(true)} /> : <Puzzle className="size-6 [stroke-width:1.5]" />}
   </span>;
 }
 

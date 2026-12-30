@@ -56,7 +56,7 @@ export function SparrowShell({ children, ...props }: ShellProps & { children: Re
 function RailButton({ label, current = false, right, icon, className, ...props }: { label: string; current?: boolean; right: boolean; icon: ReactNode } & ComponentProps<"button">) {
   return <Tooltip>
     <TooltipTrigger render={<button type="button" aria-label={label} aria-current={current ? "page" : undefined} className={cn(
-      "relative grid h-11 w-full shrink-0 place-items-center text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:opacity-50 [&_svg]:size-5 [&_svg]:stroke-[1.75]",
+      "relative grid h-11 w-full shrink-0 place-items-center text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:opacity-50 [&_svg]:size-5 [&_svg]:[stroke-width:1.75]",
       "before:absolute before:inset-y-2 before:w-0.5 before:scale-y-0 before:rounded-full before:bg-foreground before:transition-transform before:duration-300 before:ease-enter aria-[current=page]:text-foreground aria-[current=page]:before:scale-y-100",
       right ? "before:right-0" : "before:left-0", className)} {...props} />}>{icon}</TooltipTrigger>
     <TooltipContent side={right ? "left" : "right"}>{label}</TooltipContent>
